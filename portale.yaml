@@ -8,7 +8,7 @@
 # Fehlerbilder landen in protokoll/fehler_<portal>_*.png.
 #
 # Zugangsdaten NIE hier eintragen, sondern als Umgebungsvariablen bzw. in .env
-# (siehe .env.beispiel). ${NAME} wird beim Lauf ersetzt.
+# (siehe beispiel.env). ${NAME} wird beim Lauf ersetzt.
 
 ablage_ordner: rechnungen          # relativ zu dieser Datei oder absolut, z. B. \\server\lp2\scan\rechnungen
 profil_ordner: profile             # Browser-Profile je Portal (Cookies, "Gerät merken")

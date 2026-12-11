@@ -17,7 +17,7 @@ python -m venv .venv
 .venv\Scripts\activate            (Mac: source .venv/bin/activate)
 pip install -r requirements.txt
 python -m playwright install chromium   (nur nötig, wenn browser.kanal leer ist; unter Windows reicht msedge)
-copy .env.beispiel .env           und Zugangsdaten eintragen
+copy beispiel.env .env           und Zugangsdaten eintragen
 ```
 
 ## Die Selektoren einmal je Portal prüfen
