@@ -35,10 +35,6 @@ einrichten() {
         "$PY" -m playwright install chromium || return 1
         echo "$neu" > "$stempel"
     fi
-    if [ ! -f .env ] && [ -f beispiel.env ]; then
-        cp beispiel.env .env
-        echo "Hinweis: .env aus beispiel.env angelegt – Zugangsdaten dort eintragen."
-    fi
 }
 
 billbot() {

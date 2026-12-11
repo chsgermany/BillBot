@@ -29,6 +29,20 @@ der Server; Schließen beendet BillBot.
 Ein Vorgang zur Zeit; die Oberfläche startet dafür `billbot.py` im Hintergrund. Die
 letzten Vorgänge stehen in `rechnungen/laeufe.json`.
 
+## Zugangsdaten
+
+Am einfachsten in der Web-Oberfläche: bei einem Portal „Zugangsdaten fehlen“ anklicken
+(oder „…“ → Zugangsdaten), Benutzer und Passwort eintragen, Speichern. BillBot legt sie
+verschlüsselt im Passwortspeicher des Betriebssystems ab – Windows-Anmeldeinformations-
+verwaltung bzw. macOS-Schlüsselbund, Eintrag „BillBot“ –, nicht in einer Datei und nicht
+im OneDrive. Das Passwort zeigt die Oberfläche nie wieder an; leer lassen behält es.
+
+- Ohne Oberfläche: `python billbot.py --zugang ups` fragt im Terminal nach.
+- Die Daten gelten für das Windows- bzw. Mac-Konto, unter dem sie gespeichert wurden.
+  Läuft BillBot in der Aufgabenplanung, dort dasselbe Konto eintragen.
+- `.env` geht weiterhin und hat Vorrang, wenn dort ein Wert steht (leere Zeilen zählen nicht).
+- Auf einem anderen Rechner müssen die Zugangsdaten dort noch einmal eingegeben werden.
+
 ## Starten
 
 Voraussetzung ist nur Python 3.11 oder neuer (Windows: python.org, beim Setup
@@ -40,8 +54,8 @@ Voraussetzung ist nur Python 3.11 oder neuer (Windows: python.org, beim Setup
 | Python-Umgebung | `%LOCALAPPDATA%\billbot-venv` | `~/.billbot-venv` |
 | Browser | Chrome, sonst Edge, sonst Chromium | Chrome, sonst Chromium |
 
-Beim ersten Start richtet das Skript alles selbst ein (Pakete, Chromium ca. 150 MB,
-`.env` aus `beispiel.env`) und zeigt dann ein Menü:
+Beim ersten Start richtet das Skript alles selbst ein (Pakete, Chromium ca. 150 MB)
+und zeigt dann ein Menü:
 
 ```
  W  Web-Oberfläche öffnen
@@ -139,14 +153,16 @@ python -m pytest tests
 python tests/mock_portal.py 8765        Test-Portal zum Ausprobieren im Browser
 ```
 
-21 Tests. 15 laufen mit echtem Browser gegen ein nachgebildetes Portal: Anmeldung mit
+25 Tests. 15 laufen mit echtem Browser gegen ein nachgebildetes Portal: Anmeldung mit
 Cookie-Banner, Aktionen-Menü (PDF) und direkter CSV-Link, zwei Seiten, kein
 Doppeltes, Sitzung wiederverwenden, Datumsfilter, Captcha hält an, falsches
 Passwort, fehlende oder leere Zugangsdaten, Portalname in Großbuchstaben, LP2 nicht erreichbar mit Nachholen, ohne LP2.
 6 prüfen die Web-Oberfläche: Demo-Abruf über die Schnittstelle, nur ein Vorgang
 gleichzeitig, Schutz gegen fremde Seiten und Hosts, ungültige Aufrufe, Dateizugriff.
+4 prüfen die Zugangsdaten: Vorrang von .env, kein Passwortspeicher vorhanden, Abruf nur
+mit gespeicherten Daten, Speichern/Entfernen über die Oberfläche ohne Rückgabe des Passworts.
 Der Modus `--manuell` ist nicht automatisch getestet (braucht ein Fenster).
 
 ## Lizenzen der Abhängigkeiten
 
-Playwright (Apache-2.0), PyYAML (MIT), pyodbc (MIT-0), pytest (MIT).
+Playwright (Apache-2.0), PyYAML (MIT), pyodbc (MIT-0), keyring (MIT), pytest (MIT).

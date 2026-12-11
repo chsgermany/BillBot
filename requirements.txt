@@ -2,3 +2,4 @@ playwright>=1.48
 PyYAML>=6.0
 pyodbc>=5.0
 pytest>=8.0
+keyring>=25.0

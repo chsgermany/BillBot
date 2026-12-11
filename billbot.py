@@ -33,6 +33,7 @@ import yaml
 from playwright.sync_api import Error as PwError
 from playwright.sync_api import Page, TimeoutError as PwTimeout, sync_playwright
 
+import zugang
 from ablage import Ablage, Status
 from lp2 import Lp2
 
@@ -72,11 +73,10 @@ def ersetze_variablen(text):
         return text
 
     def ers(m):
-        wert = os.environ.get(m.group(1))
-        if wert is None:
-            raise KonfigFehler(f"{m.group(1)} ist nicht gesetzt – in .env eintragen")
-        if not wert.strip():
-            raise KonfigFehler(f"{m.group(1)} ist leer – in .env eintragen")
+        wert = zugang.holen(m.group(1))
+        if not wert:
+            raise KonfigFehler(f"{m.group(1)} fehlt – in der Oberfläche unter „Zugangsdaten“ hinterlegen "
+                               f"(oder: python billbot.py --zugang <portal>)")
         return wert
 
     return _VAR.sub(ers, text)
@@ -438,6 +438,30 @@ def richte_protokoll_ein(ordner: Path, ausfuehrlich: bool):
         log.addHandler(h)
 
 
+def zugang_eingeben(konfig: dict, portal: str) -> int:
+    import getpass
+
+    ort = zugang.tresor_name()
+    if not ort:
+        log.error("Kein Passwortspeicher verfügbar – Zugangsdaten bitte in .env eintragen")
+        return 2
+    namen = zugang.variablen(konfig["portale"][portal])
+    if not namen:
+        print(f"{portal} braucht keine Zugangsdaten.")
+        return 0
+    print(f"Zugangsdaten für {portal} – gespeichert in: {ort}. Leer lassen = unverändert.")
+    for name in namen:
+        if zugang.ist_passwort(name):
+            wert = getpass.getpass(f"{name}: ")
+        else:
+            alt = zugang.holen(name) or ""
+            wert = input(f"{name} [{alt}]: ").strip()
+        if wert:
+            zugang.speichern(name, wert)
+    print("Gespeichert.")
+    return 0
+
+
 def portale_waehlen(konfig, name: str) -> list[str]:
     name = name.strip().lower()
     if name == "alle":
@@ -468,6 +492,7 @@ def main(argv=None) -> int:
     g.add_argument("--aufzeichnen", metavar="PORTAL", help="Playwright-Recorder mit Portal-Profil")
     g.add_argument("--nachholen", action="store_true", help="nur offene LP2-Einträge nachtragen")
     g.add_argument("--demo", action="store_true", help="Demo gegen das eingebaute Test-Portal")
+    g.add_argument("--zugang", metavar="PORTAL", help="Benutzer und Passwort im Passwortspeicher hinterlegen")
     ap.add_argument("--konfig", default=str(Path(__file__).with_name("portale.yaml")))
     ap.add_argument("--sichtbar", action="store_true", help="Browserfenster anzeigen")
     ap.add_argument("--seit-tagen", type=int, help="nur Rechnungen der letzten N Tage")
@@ -500,6 +525,9 @@ def main(argv=None) -> int:
         konfig["lp2"]["aktiv"] = False
 
     try:
+        if a.zugang:
+            return zugang_eingeben(konfig, portale_waehlen(konfig, a.zugang)[0])
+
         if a.nachholen:
             return 1 if lp2_nachtragen(konfig, status) < 0 else 0
 

@@ -122,8 +122,4 @@ if not "%ALT%"=="%NEU%" (
     "%PY%" -m playwright install chromium || exit /b 1
     >"%VENV%\.requirements.sha" echo %NEU%
 )
-if not exist .env if exist beispiel.env (
-    copy /y beispiel.env .env >nul
-    echo Hinweis: .env aus beispiel.env angelegt - Zugangsdaten dort eintragen.
-)
 exit /b 0

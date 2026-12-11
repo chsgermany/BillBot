@@ -31,6 +31,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 HIER = Path(__file__).resolve().parent
 sys.path.insert(0, str(HIER))
 
+import zugang  # noqa: E402
 from billbot import KonfigFehler, lade_env_datei, lade_konfig  # noqa: E402
 
 NAMEN = {
@@ -119,14 +120,16 @@ class BillBotWeb:
         for key, pk in self.konfig["portale"].items():
             letzter = next((v for v in verlauf if v.get("portal") in (key, "alle")
                             and v.get("aktion") == "abrufen"), None)
+            zugaenge = zugang.uebersicht(pk)
             portale.append(dict(
                 key=key, name=NAMEN.get(key, key), aktiv=pk.get("aktiv", True),
+                zugang_noetig=bool(zugaenge), zugang_fehlt=any(z["quelle"] is None for z in zugaenge),
                 quelle=pk.get("quelle", key.upper()), start_url=pk.get("start_url"),
                 **zahlen.get(key, dict(dateien=0, rechnungen=0, zuletzt=None, lp2_offen=0)),
                 letzter_lauf=letzter))
         with self.sperre:
             lauf = self.lauf.info() if self.lauf else None
-        return dict(demo=self.demo, portale=portale, lauf=lauf, lp2_aktiv=bool(self.konfig["lp2"].get("aktiv")),
+        return dict(demo=self.demo, portale=portale, tresor=zugang.tresor_name(), lauf=lauf, lp2_aktiv=bool(self.konfig["lp2"].get("aktiv")),
                     lp2_offen=lp2_offen, ablage=str(self.konfig["ablage_ordner"]), verlauf=verlauf[:15])
 
     def rechnungen(self, q: str = "", portal: str = "", nur_lp2_offen: bool = False, limit: int = 500) -> list[dict]:
@@ -175,6 +178,29 @@ class BillBotWeb:
         if ablage not in p.parents or not p.is_file():
             return None
         return p
+
+    # ------------------------------------------------------------ Zugangsdaten
+    def _portal(self, portal: str) -> dict:
+        if portal not in self.konfig["portale"]:
+            raise ValueError("Portal unbekannt")
+        return self.konfig["portale"][portal]
+
+    def zugang_lesen(self, portal: str) -> dict:
+        return dict(portal=portal, tresor=zugang.tresor_name(), felder=zugang.uebersicht(self._portal(portal)))
+
+    def zugang_speichern(self, portal: str, werte: dict) -> dict:
+        erlaubt = set(zugang.variablen(self._portal(portal)))
+        if not isinstance(werte, dict) or not set(werte) <= erlaubt:
+            raise ValueError("Unbekanntes Feld")
+        for name, wert in werte.items():
+            if isinstance(wert, str) and wert.strip():
+                zugang.speichern(name, wert if zugang.ist_passwort(name) else wert.strip())
+        return self.zugang_lesen(portal)
+
+    def zugang_entfernen(self, portal: str) -> dict:
+        for name in zugang.variablen(self._portal(portal)):
+            zugang.loeschen(name)
+        return self.zugang_lesen(portal)
 
     # ------------------------------------------------------------ Läufe
     def starten(self, aktion: str, portal: str | None, sichtbar: bool, seit_tagen: int | None) -> dict:
@@ -286,6 +312,11 @@ def handler_fuer(app: BillBotWeb):
             elif u.path == "/api/rechnungen":
                 self._json(app.rechnungen(q.get("q", "").strip(), q.get("portal", ""),
                                           q.get("lp2") == "offen", int(q.get("limit", 500) or 500)))
+            elif u.path == "/api/zugang":
+                try:
+                    self._json(app.zugang_lesen(q.get("portal", "")))
+                except ValueError as e:
+                    self._json({"fehler": str(e)}, 400)
             elif u.path == "/api/protokoll":
                 self._json(app.protokoll(int(q.get("ab", 0) or 0)))
             elif u.path.startswith("/api/datei/"):
@@ -322,6 +353,16 @@ def handler_fuer(app: BillBotWeb):
                     info = app.starten(daten.get("aktion", ""), daten.get("portal"),
                                        bool(daten.get("sichtbar")), daten.get("seit_tagen"))
                     self._json(info)
+                except ValueError as e:
+                    self._json({"fehler": str(e)}, 400)
+                except RuntimeError as e:
+                    self._json({"fehler": str(e)}, 409)
+            elif u.path in ("/api/zugang", "/api/zugang/entfernen"):
+                try:
+                    if u.path.endswith("entfernen"):
+                        self._json(app.zugang_entfernen(daten.get("portal", "")))
+                    else:
+                        self._json(app.zugang_speichern(daten.get("portal", ""), daten.get("werte")))
                 except ValueError as e:
                     self._json({"fehler": str(e)}, 400)
                 except RuntimeError as e:

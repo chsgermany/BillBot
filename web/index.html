@@ -161,6 +161,22 @@ aside{display:flex;flex-direction:column;gap:1.5rem}
 .ergebnis.ok{color:var(--ok)} .ergebnis.fehler,.ergebnis.konfiguration{color:var(--fehler)}
 .ergebnis.anmeldung,.ergebnis.abgebrochen{color:var(--warn)}
 
+/* Zugangsdaten */
+.link-knopf{border:0;background:none;padding:0;color:var(--warn);font-weight:600;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+dialog{border:0;border-radius:var(--r);padding:0;width:min(30rem,calc(100vw - 2rem));box-shadow:0 20px 60px rgba(22,32,43,.35);
+  border-top:.45rem solid var(--spurfarbe,var(--stahl))}
+dialog::backdrop{background:rgba(22,32,43,.45)}
+dialog form{padding:1.4rem 1.5rem 1.25rem;display:grid;gap:1rem}
+dialog h2{font-size:1.25rem}
+dialog .ort{margin:-.5rem 0 0;color:var(--stahl);font-size:.92rem}
+dialog label{display:grid;gap:.3rem;font-weight:600;font-size:.95rem}
+dialog input{padding:.55rem .7rem;border:1px solid var(--linie);border-radius:var(--r-klein);font-weight:400}
+dialog .feldhinweis{font-weight:400;font-size:.85rem;color:var(--stahl)}
+dialog .feldhinweis.ok{color:var(--ok)}
+dialog .reihe{display:flex;gap:.6rem;align-items:center;margin-top:.3rem}
+dialog .reihe .knopf.leise{margin-right:auto;color:var(--fehler)}
+dialog .warnung{background:var(--warn-hell);color:#6B3F00;padding:.6rem .75rem;border-radius:var(--r-klein);font-size:.92rem;margin:0}
+
 .meldung{position:fixed;left:50%;bottom:1.5rem;transform:translateX(-50%);background:var(--tinte);color:#fff;
   padding:.7rem 1.1rem;border-radius:var(--r-klein);box-shadow:0 8px 30px rgba(0,0,0,.25);max-width:min(36rem,90vw);z-index:20}
 .meldung[hidden]{display:none}
@@ -230,6 +246,18 @@ aside{display:flex;flex-direction:column;gap:1.5rem}
     </section>
   </aside>
 </main>
+<dialog id="zugang-dialog" aria-labelledby="zugang-titel">
+  <form method="dialog" id="zugang-form">
+    <h2 id="zugang-titel"></h2>
+    <p class="ort" id="zugang-ort"></p>
+    <div id="zugang-felder" style="display:grid;gap:.9rem"></div>
+    <div class="reihe">
+      <button type="button" class="knopf leise" id="zugang-entfernen" data-t="z_entfernen">Gespeicherte entfernen</button>
+      <button type="button" class="knopf" id="zugang-abbrechen" data-t="z_abbrechen">Abbrechen</button>
+      <button type="submit" class="knopf haupt" id="zugang-speichern" data-t="z_speichern">Speichern</button>
+    </div>
+  </form>
+</dialog>
 <div class="meldung" id="meldung" role="status" hidden></div>
 
 <script>
@@ -262,7 +290,14 @@ const T = {
     gestartet:t=>`${t} gestartet`, fertig:(t,e)=>`${t}: ${e}`,
     hinweis_fenster:"Ein Browserfenster öffnet sich. Schließe es, wenn du fertig bist.",
     vor_s:s=>s<60?`${Math.round(s)} s`:`${Math.floor(s/60)} min ${Math.round(s%60)} s`,
-    keine_vorgaenge:"Noch keine Vorgänge."
+    keine_vorgaenge:"Noch keine Vorgänge.",
+    m_zugang:"Zugangsdaten", m_zugang_h:"Benutzer und Passwort für dieses Portal", zugang_fehlt:"Zugangsdaten fehlen",
+    z_titel:n=>`Zugangsdaten für ${n}`, z_ort:o=>`Wird verschlüsselt ${/verwaltung$/.test(o) ? "in der" : "im"} ${o} dieses Rechners gespeichert, nicht in einer Datei.`,
+    z_kein_tresor:"Auf diesem Rechner gibt es keinen Passwortspeicher. Bitte die Zugangsdaten in die Datei .env eintragen.",
+    z_benutzer:"Benutzer oder E-Mail", z_passwort:"Passwort", z_hinterlegt:"Hinterlegt. Leer lassen, um es zu behalten.",
+    z_fehlt:"Noch nicht hinterlegt.", z_env:"Kommt aus der Datei .env und hat dort Vorrang.",
+    z_speichern:"Speichern", z_abbrechen:"Abbrechen", z_entfernen:"Gespeicherte entfernen",
+    z_gespeichert:n=>`Zugangsdaten für ${n} gespeichert`, z_entfernt:n=>`Zugangsdaten für ${n} entfernt`
   },
   en: {
     untertitel:"Invoices from DHL and UPS", alle_abrufen:"Fetch all portals", portale:"Portals",
@@ -291,7 +326,14 @@ const T = {
     gestartet:t=>`${t} started`, fertig:(t,e)=>`${t}: ${e}`,
     hinweis_fenster:"A browser window opens. Close it when you are done.",
     vor_s:s=>s<60?`${Math.round(s)} s`:`${Math.floor(s/60)} min ${Math.round(s%60)} s`,
-    keine_vorgaenge:"No runs yet."
+    keine_vorgaenge:"No runs yet.",
+    m_zugang:"Credentials", m_zugang_h:"User name and password for this portal", zugang_fehlt:"Credentials missing",
+    z_titel:n=>`Credentials for ${n}`, z_ort:o=>`Stored encrypted in this computer's ${o === "macOS-Schlüsselbund" ? "macOS Keychain" : o === "Windows-Anmeldeinformationsverwaltung" ? "Windows Credential Manager" : "system password store"}, not in a file.`,
+    z_kein_tresor:"This computer has no password store. Please put the credentials into the .env file.",
+    z_benutzer:"User name or email", z_passwort:"Password", z_hinterlegt:"Stored. Leave empty to keep it.",
+    z_fehlt:"Not stored yet.", z_env:"Comes from the .env file, which takes precedence.",
+    z_speichern:"Save", z_abbrechen:"Cancel", z_entfernen:"Remove stored",
+    z_gespeichert:n=>`Credentials for ${n} saved`, z_entfernt:n=>`Credentials for ${n} removed`
   }
 };
 let sprache = "de";
@@ -344,11 +386,13 @@ const aktionName = (a, p, portale) => {
 
 function spurHtml(p, laeuftHier, sperre) {
   const ll = p.letzter_lauf;
+  const fehlt = p.zugang_fehlt && !zustand.status.demo && p.aktiv
+    ? ` <button type="button" class="link-knopf" data-zugang="${esc(p.key)}">${esc(t("zugang_fehlt"))}</button>` : "";
   const zuletzt = !p.aktiv ? t("abgeschaltet")
     : ll ? `${t("zuletzt")} ${esc(zeit(ll.start))}, <span class="ergebnis-${ll.code===0?"ok":ll.code===3||ll.code===-1?"warn":"fehler"}">${esc(t("e_"+ll.ergebnis))}</span>`
     : t("nie");
   return `<article class="spur${p.aktiv?"":" aus"}${laeuftHier?" laeuft":""}" style="--spurfarbe:var(--spur-${esc(p.key)},var(--stahl))" data-portal="${esc(p.key)}">
-    <div class="spur-kopf"><h3>${esc(p.name)}</h3><div class="zuletzt">${zuletzt}</div></div>
+    <div class="spur-kopf"><h3>${esc(p.name)}</h3><div class="zuletzt">${zuletzt}${fehlt}</div></div>
     <div class="laufband" data-band="${esc(p.key)}"><span class="leer">${esc(t("band_leer"))}</span></div>
     <div class="spur-aktion">
       <div class="zahl"><b>${p.rechnungen}</b><span>${esc(t("rechnungen_n", p.rechnungen))}</span>
@@ -360,6 +404,8 @@ function spurHtml(p, laeuftHier, sperre) {
         <div class="mehr-liste" hidden data-liste="${esc(p.key)}">
           <button type="button" data-aktion="abrufen" data-sichtbar="1" data-portal="${esc(p.key)}" ${sperre||!p.aktiv?"disabled":""}><span>${esc(t("m_sichtbar"))}<small>${esc(t("m_sichtbar_h"))}</small></span></button>
           ${zustand.status.demo ? "" : `
+          <button type="button" data-zugang="${esc(p.key)}"><span>${esc(t("m_zugang"))}<small>${esc(t("m_zugang_h"))}</small></span></button>
+          <hr>
           <button type="button" data-aktion="anmelden" data-portal="${esc(p.key)}" ${sperre?"disabled":""}><span>${esc(t("m_anmelden"))}<small>${esc(t("m_anmelden_h"))}</small></span></button>
           <button type="button" data-aktion="manuell" data-portal="${esc(p.key)}" ${sperre?"disabled":""}><span>${esc(t("m_manuell"))}<small>${esc(t("m_manuell_h"))}</small></span></button>
           <button type="button" data-aktion="aufzeichnen" data-portal="${esc(p.key)}" ${sperre?"disabled":""}><span>${esc(t("m_aufzeichnen"))}<small>${esc(t("m_aufzeichnen_h"))}</small></span></button>`}
@@ -460,6 +506,8 @@ function schliesseMenue() {
 document.addEventListener("click", e => {
   const mehr = e.target.closest("[data-mehr]");
   if (mehr) { const offen = zustand.offenesMenue === mehr.dataset.mehr; schliesseMenue(); if (!offen) oeffneMenue(mehr.dataset.mehr); return; }
+  const zk = e.target.closest("[data-zugang]");
+  if (zk) { schliesseMenue(); zeigeZugang(zk.dataset.zugang); return; }
   const knopf = e.target.closest("[data-aktion]");
   if (knopf && !knopf.disabled) { schliesseMenue(); starte(knopf.dataset.aktion, knopf.dataset.portal, knopf.dataset.sichtbar === "1"); return; }
   if (!e.target.closest(".mehr-liste")) schliesseMenue();
@@ -468,6 +516,55 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && zustand.of
 $("#alle-abrufen").addEventListener("click", () => starte("abrufen", zustand.status?.demo ? zustand.status.portale[0].key : "alle", false));
 $("#lp2-nachholen").addEventListener("click", () => starte("nachholen", null, false));
 $("#stopp").addEventListener("click", async () => { try { await api("/api/stop", {}); } catch(e) { meldung(e.message, true); } });
+
+/* Zugangsdaten */
+let zugangPortal = null;
+async function zeigeZugang(key) {
+  let d;
+  try { d = await api("/api/zugang?portal=" + encodeURIComponent(key)); } catch(e) { meldung(e.message, true); return; }
+  zugangPortal = key;
+  const p = zustand.status.portale.find(x => x.key === key), dlg = $("#zugang-dialog");
+  dlg.style.setProperty("--spurfarbe", `var(--spur-${key},var(--stahl))`);
+  $("#zugang-titel").textContent = t("z_titel", p?.name || key);
+  $("#zugang-ort").textContent = d.tresor ? t("z_ort", d.tresor) : "";
+  const felder = $("#zugang-felder");
+  if (!d.tresor) {
+    felder.innerHTML = `<p class="warnung">${esc(t("z_kein_tresor"))}</p>`;
+  } else {
+    felder.innerHTML = d.felder.map((f, i) => {
+      const pw = f.art === "passwort";
+      const hinweis = f.quelle === "env" ? t("z_env") : f.quelle ? (pw ? t("z_hinterlegt") : "") : t("z_fehlt");
+      return `<label>${esc(t(pw ? "z_passwort" : "z_benutzer"))}
+        <input name="${esc(f.name)}" type="${pw ? "password" : "text"}" autocomplete="${pw ? "new-password" : "off"}"
+          spellcheck="false" value="${pw ? "" : esc(f.quelle === "tresor" ? f.wert : "")}"
+          placeholder="${pw && f.quelle ? "••••••••" : ""}" ${f.quelle === "env" ? "disabled" : ""}>
+        ${hinweis ? `<span class="feldhinweis${f.quelle && !pw ? "" : f.quelle ? " ok" : ""}">${esc(hinweis)}</span>` : ""}</label>`;
+    }).join("");
+  }
+  $("#zugang-speichern").hidden = !d.tresor;
+  $("#zugang-entfernen").hidden = !d.tresor || !d.felder.some(f => f.quelle === "tresor");
+  dlg.showModal();
+  felder.querySelector("input:not(:disabled)")?.focus();
+}
+$("#zugang-abbrechen").addEventListener("click", () => $("#zugang-dialog").close());
+$("#zugang-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const werte = {};
+  $("#zugang-felder").querySelectorAll("input:not(:disabled)").forEach(i => { if (i.value) werte[i.name] = i.value; });
+  const name = zustand.status.portale.find(x => x.key === zugangPortal)?.name || zugangPortal;
+  try {
+    await api("/api/zugang", {portal: zugangPortal, werte});
+    $("#zugang-dialog").close(); meldung(t("z_gespeichert", name)); aktualisiere(false);
+  } catch(err) { meldung(err.message, true); }
+});
+$("#zugang-entfernen").addEventListener("click", async () => {
+  const name = zustand.status.portale.find(x => x.key === zugangPortal)?.name || zugangPortal;
+  try {
+    await api("/api/zugang/entfernen", {portal: zugangPortal});
+    $("#zugang-dialog").close(); meldung(t("z_entfernt", name)); aktualisiere(false);
+  } catch(err) { meldung(err.message, true); }
+});
+$("#zugang-dialog").addEventListener("close", () => { $("#zugang-felder").innerHTML = ""; });
 
 async function starte(aktion, portal, sichtbar) {
   try {
