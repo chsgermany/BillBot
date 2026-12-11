@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BillBot</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='5' width='26' height='22' rx='3' fill='%231D5BD6'/%3E%3Cpath d='M9 12h14M9 17h10M9 22h6' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+:root{
+  --halle:#E7ECEF; --flaeche:#F7F9FA; --weiss:#FFFFFF;
+  --tinte:#16202B; --stahl:#566472; --nebel:#8A97A3; --linie:#CCD4DA;
+  --aktion:#1D5BD6; --aktion-dunkel:#1448AE; --aktion-hell:#E3ECFB;
+  --ok:#2C7A4B; --ok-hell:#E2F1E8; --warn:#A86200; --warn-hell:#FBEFD9; --fehler:#B3261E; --fehler-hell:#FBE4E2;
+  --band:#22303D; --band-text:#D5DEE6;
+  --spur-ups:#6E4B2A; --spur-dhl_express:#C8232C; --spur-dhl_paket:#E9AE00; --spur-dhl_freight:#8E7A2E; --spur-demo:#566472;
+  --schrift:"Avenir Next","Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;
+  --mono:ui-monospace,"SF Mono","Cascadia Mono",Consolas,monospace;
+  --r-klein:4px; --r:8px;
+}
+*{box-sizing:border-box}
+html{font-size:15px}
+body{margin:0;background:var(--halle);color:var(--tinte);font-family:var(--schrift);line-height:1.45;
+  font-feature-settings:"tnum" 1;-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--aktion);outline-offset:2px}
+[hidden]{display:none!important}
+.versteckt{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* Kopf */
+header{display:flex;align-items:center;gap:1.25rem;padding:1.1rem clamp(1rem,3vw,2.25rem);
+  background:var(--weiss);border-bottom:1px solid var(--linie)}
+.marke{display:flex;align-items:baseline;gap:.6rem;margin-right:auto}
+.marke h1{margin:0;font-size:1.75rem;font-weight:700;letter-spacing:-.02em}
+.marke h1 span{font-weight:400;color:var(--stahl)}
+.marke p{margin:0;color:var(--stahl);font-size:.95rem}
+.sprache{display:flex;border:1px solid var(--linie);border-radius:var(--r-klein);overflow:hidden}
+.sprache button{border:0;background:none;padding:.3rem .6rem;cursor:pointer;color:var(--stahl)}
+.sprache button[aria-pressed=true]{background:var(--tinte);color:#fff}
+
+.knopf{display:inline-flex;align-items:center;gap:.45rem;border:1px solid var(--linie);background:var(--weiss);
+  border-radius:var(--r-klein);padding:.45rem .85rem;cursor:pointer;font-weight:600;white-space:nowrap}
+.knopf:hover{border-color:var(--stahl)}
+.knopf.haupt{background:var(--aktion);border-color:var(--aktion);color:#fff}
+.knopf.haupt:hover{background:var(--aktion-dunkel)}
+.knopf.leise{border-color:transparent;background:none;color:var(--aktion);padding-inline:.5rem}
+.knopf.leise:hover{background:var(--aktion-hell)}
+.knopf:disabled{opacity:.45;cursor:not-allowed}
+.knopf svg{width:1em;height:1em}
+
+.hinweis-demo{margin:0;padding:.55rem clamp(1rem,3vw,2.25rem);background:var(--warn-hell);color:#6B3F00;font-size:.95rem;
+  border-bottom:1px solid #EBD3A8}
+
+/* Grundraster */
+main{display:grid;grid-template-columns:minmax(0,1fr) 25rem;gap:1.5rem;padding:1.5rem clamp(1rem,3vw,2.25rem) 3rem;
+  max-width:1500px;margin:0 auto}
+@media (max-width:1100px){main{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){
+  header{flex-wrap:wrap;gap:.75rem}
+  .marke{flex-wrap:wrap;row-gap:0}
+  #alle-abrufen{order:3;width:100%;justify-content:center}
+  .nur-breit{display:none}
+}
+h2{font-size:1.15rem;margin:0;font-weight:700;letter-spacing:-.005em}
+
+/* Bilanz */
+.bilanz{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem 1.25rem;margin:0 0 1rem}
+.bilanz p{margin:0;font-size:1.05rem;color:var(--stahl)}
+.bilanz strong{color:var(--tinte)}
+
+/* Sortierband */
+.band{background:var(--band);border-radius:var(--r);padding:.6rem;display:grid;gap:.6rem}
+.spur{display:grid;grid-template-columns:13rem minmax(0,1fr) auto;align-items:stretch;background:var(--flaeche);
+  border-radius:var(--r-klein);border-left:.55rem solid var(--spurfarbe,var(--stahl));min-height:5.4rem}
+.spur.aus{opacity:.62}
+.spur-kopf{padding:.75rem .9rem;display:flex;flex-direction:column;justify-content:center;gap:.15rem}
+.spur-kopf h3{margin:0;font-size:1.15rem;font-weight:700}
+.spur-kopf .zuletzt{font-size:.88rem;color:var(--stahl)}
+.zuletzt .ergebnis-ok{color:var(--ok)} .zuletzt .ergebnis-fehler{color:var(--fehler)} .zuletzt .ergebnis-warn{color:var(--warn)}
+
+.laufband{position:relative;display:flex;align-items:center;gap:.5rem;padding:.6rem .9rem;overflow:hidden;
+  border-inline:1px dashed var(--linie)}
+.laufband::after{content:"";position:absolute;left:0;right:0;bottom:.35rem;height:3px;
+  background:repeating-linear-gradient(90deg,var(--linie) 0 10px,transparent 10px 18px)}
+.spur.laeuft .laufband::after{background:repeating-linear-gradient(90deg,var(--aktion) 0 10px,transparent 10px 18px);
+  animation:band 0.9s linear infinite}
+@keyframes band{to{background-position:18px 0}}
+@media (prefers-reduced-motion:reduce){.spur.laeuft .laufband::after{animation:none}}
+.zettel{flex:none;background:var(--weiss);border:1px solid var(--linie);border-radius:3px;padding:.3rem .55rem .35rem;
+  font-size:.82rem;line-height:1.25;box-shadow:0 1px 0 var(--linie);max-width:9.5rem;text-decoration:none;color:inherit}
+.zettel b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.zettel span{color:var(--stahl)}
+.zettel:hover{border-color:var(--aktion)}
+.zettel.neu{animation:rein .5s ease-out both}
+@keyframes rein{from{transform:translateX(-1.5rem);opacity:0}}
+@media (prefers-reduced-motion:reduce){.zettel.neu{animation:none}}
+.laufband .leer{color:var(--nebel);font-size:.9rem}
+
+.spur-aktion{display:flex;align-items:center;gap:1rem;padding:.6rem .9rem}
+.zahl{text-align:right;min-width:5.5rem}
+.zahl b{display:block;font-size:1.5rem;line-height:1.1;font-weight:700}
+.zahl span{font-size:.82rem;color:var(--stahl)}
+.zahl .offen{color:var(--warn)}
+.mehr{position:relative}
+.mehr-liste{position:absolute;right:0;top:calc(100% + .3rem);z-index:5;background:var(--weiss);border:1px solid var(--linie);
+  border-radius:var(--r-klein);box-shadow:0 8px 24px rgba(22,32,43,.16);padding:.35rem;min-width:16rem;display:grid}
+.mehr-liste[hidden]{display:none}
+.mehr-liste button,.mehr-liste label{display:flex;gap:.55rem;align-items:flex-start;text-align:left;border:0;background:none;
+  padding:.5rem .6rem;border-radius:3px;cursor:pointer}
+.mehr-liste button:hover{background:var(--aktion-hell)}
+.mehr-liste small{display:block;color:var(--stahl);font-size:.82rem}
+.mehr-liste hr{border:0;border-top:1px solid var(--linie);margin:.3rem 0}
+@media (max-width:760px){
+  .spur{grid-template-columns:1fr}
+  .laufband{border-inline:0;border-block:1px dashed var(--linie);min-height:3.6rem}
+  .spur-aktion{justify-content:space-between}
+}
+
+/* Rechnungen */
+.rechnungen{margin-top:2rem}
+.werkzeuge{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin:.8rem 0}
+.werkzeuge input[type=search]{flex:1 1 16rem;padding:.5rem .7rem;border:1px solid var(--linie);border-radius:var(--r-klein);background:var(--weiss)}
+.werkzeuge select{padding:.48rem .6rem;border:1px solid var(--linie);border-radius:var(--r-klein);background:var(--weiss)}
+.werkzeuge label{display:flex;gap:.4rem;align-items:center;color:var(--stahl)}
+.tabelle-huelle{background:var(--weiss);border:1px solid var(--linie);border-radius:var(--r);overflow:auto;max-height:34rem}
+table{border-collapse:collapse;width:100%;font-size:.95rem}
+th{position:sticky;top:0;background:var(--flaeche);text-align:left;font-weight:600;color:var(--stahl);font-size:.88rem;
+  padding:.55rem .8rem;border-bottom:1px solid var(--linie)}
+td{padding:.55rem .8rem;border-bottom:1px solid #E6EBEE;vertical-align:middle}
+tr:last-child td{border-bottom:0}
+td.nr{font-weight:600}
+.portal-punkt{display:inline-block;width:.6rem;height:.6rem;border-radius:2px;margin-right:.45rem;background:var(--spurfarbe)}
+.typ{font-size:.78rem;font-weight:700;padding:.1rem .35rem;border-radius:3px;background:var(--halle);color:var(--stahl)}
+.marke-lp2{font-size:.85rem;padding:.12rem .45rem;border-radius:3px;white-space:nowrap}
+.marke-lp2.ok{background:var(--ok-hell);color:var(--ok)}
+.marke-lp2.offen{background:var(--warn-hell);color:var(--warn)}
+.marke-lp2.aus{color:var(--nebel)}
+td a{color:var(--aktion);font-weight:600;text-decoration:none}
+td a:hover{text-decoration:underline}
+.fehlt{color:var(--fehler);font-size:.88rem}
+.leerzustand{padding:2.5rem 1.5rem;text-align:center;color:var(--stahl)}
+.leerzustand strong{display:block;color:var(--tinte);font-size:1.1rem;margin-bottom:.3rem}
+
+/* Seitenleiste: Protokoll */
+aside{display:flex;flex-direction:column;gap:1.5rem}
+.protokoll{background:var(--band);color:var(--band-text);border-radius:var(--r);display:flex;flex-direction:column;
+  min-height:22rem;max-height:34rem;position:sticky;top:1rem}
+.protokoll-kopf{display:flex;align-items:center;gap:.6rem;padding:.8rem .9rem;border-bottom:1px solid #34444F}
+.protokoll-kopf h2{color:#fff;font-size:1rem;margin-right:auto}
+.lampe{width:.6rem;height:.6rem;border-radius:50%;background:#5B6B78}
+.lampe.an{background:#5FD38D;box-shadow:0 0 0 4px rgba(95,211,141,.18)}
+.lampe.fehler{background:#FF7A6E}
+.protokoll-kopf .knopf{background:transparent;color:#fff;border-color:#4A5B68;padding:.25rem .6rem;font-size:.88rem}
+.protokoll pre{margin:0;padding:.7rem .9rem;overflow:auto;flex:1;font-family:var(--mono);font-size:.78rem;line-height:1.55;
+  white-space:pre-wrap;word-break:break-word}
+.protokoll pre .w{color:#F2C26B} .protokoll pre .e{color:#FF8C82} .protokoll pre .z{color:#7E8F9C}
+.protokoll .ruhe{color:#8FA0AD;font-family:var(--schrift);font-size:.92rem}
+.verlauf ol{list-style:none;margin:.7rem 0 0;padding:0;display:grid;gap:.15rem}
+.verlauf li{display:grid;grid-template-columns:1fr auto;gap:.1rem .75rem;padding:.45rem 0;border-bottom:1px solid var(--linie);font-size:.92rem}
+.verlauf li span{color:var(--stahl);font-size:.85rem}
+.verlauf .ergebnis{font-weight:600;text-align:right}
+.ergebnis.ok{color:var(--ok)} .ergebnis.fehler,.ergebnis.konfiguration{color:var(--fehler)}
+.ergebnis.anmeldung,.ergebnis.abgebrochen{color:var(--warn)}
+
+.meldung{position:fixed;left:50%;bottom:1.5rem;transform:translateX(-50%);background:var(--tinte);color:#fff;
+  padding:.7rem 1.1rem;border-radius:var(--r-klein);box-shadow:0 8px 30px rgba(0,0,0,.25);max-width:min(36rem,90vw);z-index:20}
+.meldung[hidden]{display:none}
+.meldung.fehler{background:var(--fehler)}
+</style>
+</head>
+<body>
+<header>
+  <div class="marke">
+    <h1>Bill<span>Bot</span></h1>
+    <p data-t="untertitel">Rechnungen von DHL und UPS</p>
+  </div>
+  <button class="knopf haupt" id="alle-abrufen" type="button">
+    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10m0 0-4-4m4 4 4-4M4 16h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span data-t="alle_abrufen">Alle Portale abrufen</span>
+  </button>
+  <div class="sprache" role="group" aria-label="Sprache / Language">
+    <button type="button" data-sprache="de" aria-pressed="true">DE</button>
+    <button type="button" data-sprache="en" aria-pressed="false">EN</button>
+  </div>
+</header>
+<p class="hinweis-demo" id="demo-hinweis" hidden data-t="demo_hinweis">Demo mit dem eingebauten Test-Portal. Es werden keine echten Rechnungen geladen und nichts an LP2 übergeben.</p>
+
+<main>
+  <section aria-labelledby="t-portale">
+    <div class="bilanz">
+      <h2 id="t-portale" class="versteckt" data-t="portale">Portale</h2>
+      <p id="bilanz-text"></p>
+      <button class="knopf leise" id="lp2-nachholen" type="button" hidden data-t="lp2_nachholen">An LP2 übergeben</button>
+    </div>
+    <div class="band" id="band" aria-live="polite"></div>
+
+    <section class="rechnungen" aria-labelledby="t-rechnungen">
+      <h2 id="t-rechnungen" data-t="rechnungen">Rechnungen</h2>
+      <div class="werkzeuge">
+        <label class="versteckt" for="suche" data-t="suche_label">Suche</label>
+        <input type="search" id="suche" data-tp="suche" placeholder="Rechnungsnummer oder Dateiname">
+        <label class="versteckt" for="filter-portal" data-t="portal">Portal</label>
+        <select id="filter-portal"><option value="" data-t="alle_portale">Alle Portale</option></select>
+        <label><input type="checkbox" id="filter-lp2"> <span data-t="nur_offen">Nur nicht an LP2 übergeben</span></label>
+      </div>
+      <div class="tabelle-huelle">
+        <table>
+          <thead><tr>
+            <th data-t="sp_nummer">Rechnung</th><th class="nur-breit" data-t="portal">Portal</th><th data-t="sp_datei">Datei</th>
+            <th class="nur-breit" data-t="sp_geladen">Geladen</th><th>LP2</th><th><span class="versteckt" data-t="oeffnen">Öffnen</span></th>
+          </tr></thead>
+          <tbody id="liste"></tbody>
+        </table>
+        <div class="leerzustand" id="leer" hidden></div>
+      </div>
+    </section>
+  </section>
+
+  <aside>
+    <section class="protokoll" aria-labelledby="t-protokoll">
+      <div class="protokoll-kopf">
+        <span class="lampe" id="lampe" aria-hidden="true"></span>
+        <h2 id="t-protokoll"><span id="lauf-titel" data-t="protokoll">Protokoll</span></h2>
+        <button class="knopf" id="stopp" type="button" hidden data-t="stoppen">Anhalten</button>
+      </div>
+      <pre id="log" tabindex="0" aria-live="off"><span class="ruhe" data-t="ruhe">Kein Vorgang aktiv. Starte einen Abruf an einem Portal.</span></pre>
+    </section>
+    <section class="verlauf" aria-labelledby="t-verlauf">
+      <h2 id="t-verlauf" data-t="verlauf">Letzte Vorgänge</h2>
+      <ol id="verlauf"></ol>
+    </section>
+  </aside>
+</main>
+<div class="meldung" id="meldung" role="status" hidden></div>
+
+<script>
+"use strict";
+const T = {
+  de: {
+    untertitel:"Rechnungen von DHL und UPS", alle_abrufen:"Alle Portale abrufen", portale:"Portale",
+    demo_hinweis:"Demo mit dem eingebauten Test-Portal. Es werden keine echten Rechnungen geladen und nichts an LP2 übergeben.",
+    lp2_nachholen:"An LP2 übergeben", rechnungen:"Rechnungen", suche_label:"Suche", suche:"Rechnungsnummer oder Dateiname",
+    portal:"Portal", alle_portale:"Alle Portale", nur_offen:"Nur nicht an LP2 übergeben", sp_nummer:"Rechnung",
+    sp_datei:"Datei", sp_geladen:"Geladen", oeffnen:"Öffnen", protokoll:"Protokoll", stoppen:"Anhalten",
+    ruhe:"Kein Vorgang aktiv. Starte einen Abruf an einem Portal.", verlauf:"Letzte Vorgänge",
+    abrufen:"Abrufen", mehr:"Weitere Aktionen für", abgeschaltet:"abgeschaltet",
+    nie:"Noch nie abgerufen", zuletzt:"Zuletzt", rechnungen_n:n=>n===1?"Rechnung":"Rechnungen", lp2_offen_n:n=>`${n} für LP2 offen`,
+    band_leer:"Noch keine Rechnungen auf diesem Band",
+    m_sichtbar:"Abrufen mit sichtbarem Browser", m_sichtbar_h:"Zum Zusehen oder wenn ein Abruf hängt",
+    m_anmelden:"Anmelden", m_anmelden_h:"Bei Captcha oder Bestätigungscode. Fenster danach schließen.",
+    m_manuell:"Selbst herunterladen", m_manuell_h:"Du klickst, BillBot legt jede Datei ab",
+    m_aufzeichnen:"Klickpfade aufzeichnen", m_aufzeichnen_h:"Recorder für portale.yaml",
+    m_seite:"Portal im Browser öffnen",
+    bilanz:(r,p,o,lp2)=> r===0 ? "Noch keine Rechnungen in der Ablage."
+      : `<strong>${r}</strong> ${r===1?"Rechnung":"Rechnungen"} von ${p} ${p===1?"Portal":"Portalen"} in der Ablage` +
+        (lp2 ? (o ? `, <strong>${o}</strong> davon noch nicht an LP2 übergeben.` : ", alle an LP2 übergeben.") : ". Die Übergabe an LP2 ist ausgeschaltet."),
+    leer_titel:"Noch keine Rechnungen", leer_text:"Starte oben einen Abruf. Die Rechnungen erscheinen hier, sobald sie in der Ablage liegen.",
+    leer_filter_titel:"Nichts gefunden", leer_filter_text:"Andere Suche oder Filter zurücksetzen.",
+    datei_fehlt:"Datei nicht mehr in der Ablage", lp2_ok:"übergeben", lp2_offen:"offen", lp2_aus:"aus",
+    a_abrufen:"Abruf", a_anmelden:"Anmeldung", a_manuell:"Manueller Download", a_aufzeichnen:"Aufzeichnung", a_nachholen:"Übergabe an LP2",
+    alle:"alle Portale", laeuft:"läuft",
+    e_ok:"fertig", e_fehler:"Fehler", e_konfiguration:"Konfiguration prüfen", e_anmeldung:"Anmeldung nötig", e_abgebrochen:"angehalten",
+    gestartet:t=>`${t} gestartet`, fertig:(t,e)=>`${t}: ${e}`,
+    hinweis_fenster:"Ein Browserfenster öffnet sich. Schließe es, wenn du fertig bist.",
+    vor_s:s=>s<60?`${Math.round(s)} s`:`${Math.floor(s/60)} min ${Math.round(s%60)} s`,
+    keine_vorgaenge:"Noch keine Vorgänge."
+  },
+  en: {
+    untertitel:"Invoices from DHL and UPS", alle_abrufen:"Fetch all portals", portale:"Portals",
+    demo_hinweis:"Demo with the built-in test portal. No real invoices are fetched and nothing is sent to LP2.",
+    lp2_nachholen:"Send to LP2", rechnungen:"Invoices", suche_label:"Search", suche:"Invoice number or file name",
+    portal:"Portal", alle_portale:"All portals", nur_offen:"Only not yet sent to LP2", sp_nummer:"Invoice",
+    sp_datei:"File", sp_geladen:"Fetched", oeffnen:"Open", protokoll:"Log", stoppen:"Stop",
+    ruhe:"Nothing running. Start a fetch on a portal.", verlauf:"Recent runs",
+    abrufen:"Fetch", mehr:"More actions for", abgeschaltet:"switched off",
+    nie:"Never fetched", zuletzt:"Last", rechnungen_n:n=>n===1?"invoice":"invoices", lp2_offen_n:n=>`${n} pending for LP2`,
+    band_leer:"No invoices on this belt yet",
+    m_sichtbar:"Fetch with visible browser", m_sichtbar_h:"To watch, or when a fetch gets stuck",
+    m_anmelden:"Sign in", m_anmelden_h:"For a captcha or verification code. Close the window afterwards.",
+    m_manuell:"Download yourself", m_manuell_h:"You click, BillBot files every download",
+    m_aufzeichnen:"Record click paths", m_aufzeichnen_h:"Recorder for portale.yaml",
+    m_seite:"Open portal in browser",
+    bilanz:(r,p,o,lp2)=> r===0 ? "No invoices filed yet."
+      : `<strong>${r}</strong> ${r===1?"invoice":"invoices"} from ${p} ${p===1?"portal":"portals"} filed` +
+        (lp2 ? (o ? `, <strong>${o}</strong> not yet sent to LP2.` : ", all sent to LP2.") : ". Sending to LP2 is switched off."),
+    leer_titel:"No invoices yet", leer_text:"Start a fetch above. Invoices show up here as soon as they are filed.",
+    leer_filter_titel:"Nothing found", leer_filter_text:"Try another search or reset the filters.",
+    datei_fehlt:"File no longer in the archive", lp2_ok:"sent", lp2_offen:"pending", lp2_aus:"off",
+    a_abrufen:"Fetch", a_anmelden:"Sign-in", a_manuell:"Manual download", a_aufzeichnen:"Recording", a_nachholen:"Send to LP2",
+    alle:"all portals", laeuft:"running",
+    e_ok:"done", e_fehler:"error", e_konfiguration:"check configuration", e_anmeldung:"sign-in needed", e_abgebrochen:"stopped",
+    gestartet:t=>`${t} started`, fertig:(t,e)=>`${t}: ${e}`,
+    hinweis_fenster:"A browser window opens. Close it when you are done.",
+    vor_s:s=>s<60?`${Math.round(s)} s`:`${Math.floor(s/60)} min ${Math.round(s%60)} s`,
+    keine_vorgaenge:"No runs yet."
+  }
+};
+let sprache = "de";
+try { sprache = localStorage.getItem("billbot-sprache") || (navigator.language||"de").slice(0,2); } catch(e) {}
+if (!T[sprache]) sprache = "de";
+const t = (k, ...a) => { const v = T[sprache][k] ?? T.de[k] ?? k; return typeof v === "function" ? v(...a) : v; };
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const zustand = { status:null, protokollBis:0, laufNr:null, bekannte:new Set(), ersterLauf:true, offenesMenue:null };
+
+function texteSetzen() {
+  zustand.bandSignatur = null;
+  document.documentElement.lang = sprache;
+  document.querySelectorAll("[data-t]").forEach(el => { el.textContent = t(el.dataset.t); });
+  document.querySelectorAll("[data-tp]").forEach(el => { el.placeholder = t(el.dataset.tp); });
+  document.querySelectorAll("[data-sprache]").forEach(b => b.setAttribute("aria-pressed", b.dataset.sprache === sprache));
+  if (zustand.status) { zeichneStatus(zustand.status); ladeRechnungen(); }
+}
+document.querySelectorAll("[data-sprache]").forEach(b => b.addEventListener("click", () => {
+  sprache = b.dataset.sprache; try { localStorage.setItem("billbot-sprache", sprache); } catch(e) {}
+  texteSetzen();
+}));
+
+async function api(pfad, daten) {
+  const opt = daten === undefined ? {} : { method:"POST", headers:{"Content-Type":"application/json","X-BillBot":"1"}, body:JSON.stringify(daten) };
+  const r = await fetch(pfad, opt);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.fehler || r.statusText);
+  return j;
+}
+
+let meldungTimer;
+function meldung(text, fehler=false) {
+  const m = $("#meldung"); m.textContent = text; m.className = "meldung" + (fehler ? " fehler" : ""); m.hidden = false;
+  clearTimeout(meldungTimer); meldungTimer = setTimeout(() => m.hidden = true, 5000);
+}
+
+const zeit = iso => {
+  if (!iso) return "";
+  const d = new Date(iso.replace(" ", "T")), jetzt = new Date();
+  const heute = d.toDateString() === jetzt.toDateString();
+  const uhr = d.toLocaleTimeString(sprache, {hour:"2-digit", minute:"2-digit"});
+  return heute ? uhr : d.toLocaleDateString(sprache, {day:"2-digit", month:"2-digit", year: d.getFullYear()===jetzt.getFullYear() ? undefined : "2-digit"}) + " " + uhr;
+};
+const aktionName = (a, p, portale) => {
+  const name = p === "alle" ? t("alle") : (portale.find(x => x.key === p)?.name || p || "");
+  return t("a_" + a) + (name && a !== "nachholen" ? " " + name : "");
+};
+
+function spurHtml(p, laeuftHier, sperre) {
+  const ll = p.letzter_lauf;
+  const zuletzt = !p.aktiv ? t("abgeschaltet")
+    : ll ? `${t("zuletzt")} ${esc(zeit(ll.start))}, <span class="ergebnis-${ll.code===0?"ok":ll.code===3||ll.code===-1?"warn":"fehler"}">${esc(t("e_"+ll.ergebnis))}</span>`
+    : t("nie");
+  return `<article class="spur${p.aktiv?"":" aus"}${laeuftHier?" laeuft":""}" style="--spurfarbe:var(--spur-${esc(p.key)},var(--stahl))" data-portal="${esc(p.key)}">
+    <div class="spur-kopf"><h3>${esc(p.name)}</h3><div class="zuletzt">${zuletzt}</div></div>
+    <div class="laufband" data-band="${esc(p.key)}"><span class="leer">${esc(t("band_leer"))}</span></div>
+    <div class="spur-aktion">
+      <div class="zahl"><b>${p.rechnungen}</b><span>${esc(t("rechnungen_n", p.rechnungen))}</span>
+        ${p.lp2_offen && zustand.status.lp2_aktiv ? `<span class="offen" style="display:block">${esc(t("lp2_offen_n", p.lp2_offen))}</span>` : ""}</div>
+      <button class="knopf haupt" type="button" data-aktion="abrufen" data-portal="${esc(p.key)}" ${sperre||!p.aktiv?"disabled":""}>${esc(t("abrufen"))}</button>
+      <div class="mehr">
+        <button class="knopf" type="button" aria-haspopup="true" aria-expanded="false" data-mehr="${esc(p.key)}" aria-label="${esc(t("mehr"))} ${esc(p.name)}">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="4" cy="10" r="1.7" fill="currentColor"/><circle cx="10" cy="10" r="1.7" fill="currentColor"/><circle cx="16" cy="10" r="1.7" fill="currentColor"/></svg></button>
+        <div class="mehr-liste" hidden data-liste="${esc(p.key)}">
+          <button type="button" data-aktion="abrufen" data-sichtbar="1" data-portal="${esc(p.key)}" ${sperre||!p.aktiv?"disabled":""}><span>${esc(t("m_sichtbar"))}<small>${esc(t("m_sichtbar_h"))}</small></span></button>
+          ${zustand.status.demo ? "" : `
+          <button type="button" data-aktion="anmelden" data-portal="${esc(p.key)}" ${sperre?"disabled":""}><span>${esc(t("m_anmelden"))}<small>${esc(t("m_anmelden_h"))}</small></span></button>
+          <button type="button" data-aktion="manuell" data-portal="${esc(p.key)}" ${sperre?"disabled":""}><span>${esc(t("m_manuell"))}<small>${esc(t("m_manuell_h"))}</small></span></button>
+          <button type="button" data-aktion="aufzeichnen" data-portal="${esc(p.key)}" ${sperre?"disabled":""}><span>${esc(t("m_aufzeichnen"))}<small>${esc(t("m_aufzeichnen_h"))}</small></span></button>`}
+        </div>
+      </div>
+    </div>
+  </article>`;
+}
+
+function zeichneStatus(s) {
+  zustand.status = s;
+  $("#demo-hinweis").hidden = !s.demo;
+  const lauf = s.lauf && s.lauf.laeuft ? s.lauf : null;
+  const gesamt = s.portale.reduce((a, p) => a + p.rechnungen, 0);
+  const mitRechnungen = s.portale.filter(p => p.rechnungen).length;
+  $("#bilanz-text").innerHTML = t("bilanz", gesamt, mitRechnungen, s.lp2_offen, s.lp2_aktiv);
+  const nh = $("#lp2-nachholen"); nh.hidden = !(s.lp2_aktiv && s.lp2_offen && !s.demo); nh.disabled = !!lauf;
+  const alle = $("#alle-abrufen"); alle.disabled = !!lauf || !s.portale.some(p => p.aktiv);
+  alle.hidden = s.demo && s.portale.length === 1;
+
+  // Band nur neu zeichnen, wenn sich etwas geändert hat (Fokus bleibt sonst erhalten)
+  const signatur = JSON.stringify([sprache, s.portale, lauf && [lauf.nr, lauf.portal], s.lp2_aktiv, s.demo]);
+  if (signatur !== zustand.bandSignatur) {
+    zustand.bandSignatur = signatur;
+    const offen = zustand.offenesMenue, fokus = document.activeElement?.closest?.("#band") ? document.activeElement : null;
+    const fokusSel = fokus ? (fokus.dataset.mehr ? `[data-mehr="${fokus.dataset.mehr}"]` : fokus.dataset.aktion ? `[data-aktion="${fokus.dataset.aktion}"][data-portal="${fokus.dataset.portal}"]${fokus.dataset.sichtbar?'[data-sichtbar="1"]':':not([data-sichtbar])'}` : null) : null;
+    $("#band").innerHTML = s.portale.map(p => spurHtml(p, lauf && (lauf.portal === p.key || lauf.portal === "alle"), !!lauf)).join("");
+    if (offen) oeffneMenue(offen, false);
+    if (fokusSel) document.querySelector(fokusSel)?.focus();
+    fuelleBaender();
+  }
+
+  const sel = $("#filter-portal"), wert = sel.value;
+  sel.innerHTML = `<option value="">${esc(t("alle_portale"))}</option>` + s.portale.map(p => `<option value="${esc(p.key)}">${esc(p.name)}</option>`).join("");
+  sel.value = wert;
+
+  $("#verlauf").innerHTML = s.verlauf.length ? s.verlauf.slice(0, 8).map(v =>
+    `<li><div>${esc(aktionName(v.aktion, v.portal, s.portale))}<br><span>${esc(zeit(v.start))}, ${esc(t("vor_s", v.dauer_s))}</span></div>
+     <div class="ergebnis ${esc(v.ergebnis)}">${esc(t("e_" + v.ergebnis))}</div></li>`).join("")
+    : `<li><span>${esc(t("keine_vorgaenge"))}</span></li>`;
+}
+
+let bandDaten = [];
+function fuelleBaender() {
+  if (!zustand.status) return;
+  for (const p of zustand.status.portale) {
+    const el = document.querySelector(`[data-band="${CSS.escape(p.key)}"]`); if (!el) continue;
+    const eigene = [], gesehen = new Set();
+    for (const r of bandDaten) { if (r.portal === p.key && !gesehen.has(r.rechnungsnr)) { gesehen.add(r.rechnungsnr); eigene.push(r); } if (eigene.length >= 6) break; }
+    if (!eigene.length) continue;
+    el.innerHTML = eigene.map(r => {
+      const neu = !zustand.ersterLauf && !zustand.bekannte.has(r.id);
+      return `<a class="zettel${neu?" neu":""}" href="/api/datei/${r.id}" target="_blank" rel="noopener" title="${esc(r.datei)}"><b>${esc(r.rechnungsnr)}</b><span>${esc(zeit(r.geladen_am))}</span></a>`;
+    }).join("");
+  }
+  for (const r of bandDaten) zustand.bekannte.add(r.id);
+  if (bandDaten.length) zustand.ersterLauf = false;
+}
+
+async function ladeBaender() {
+  try { bandDaten = await api("/api/rechnungen?limit=300"); fuelleBaender(); } catch(e) {}
+}
+
+let sucheTimer;
+async function ladeRechnungen() {
+  const q = $("#suche").value.trim(), portal = $("#filter-portal").value, offen = $("#filter-lp2").checked;
+  const par = new URLSearchParams({q, portal, limit:"500"}); if (offen) par.set("lp2", "offen");
+  let daten = [];
+  try { daten = await api("/api/rechnungen?" + par); } catch(e) { meldung(e.message, true); return; }
+  const portale = zustand.status?.portale || [];
+  $("#liste").innerHTML = daten.map(r => `<tr>
+    <td class="nr">${esc(r.rechnungsnr)}</td>
+    <td class="nur-breit"><span class="portal-punkt" style="--spurfarbe:var(--spur-${esc(r.portal)},var(--stahl))"></span>${esc(portale.find(p=>p.key===r.portal)?.name || r.name)}</td>
+    <td><span class="typ">${esc(r.typ)}</span> ${esc(r.datei)}${r.vorhanden?"":` <span class="fehlt">${esc(t("datei_fehlt"))}</span>`}</td>
+    <td class="nur-breit">${esc(zeit(r.geladen_am))}</td>
+    <td><span class="marke-lp2 ${esc(r.lp2)}" title="${esc(r.lp2_fehler||"")}">${esc(t("lp2_"+r.lp2))}</span></td>
+    <td>${r.vorhanden ? `<a href="/api/datei/${r.id}" target="_blank" rel="noopener">${esc(t("oeffnen"))}</a>` : ""}</td></tr>`).join("");
+  const leer = $("#leer"), gefiltert = q || portal || offen;
+  leer.hidden = daten.length > 0;
+  leer.innerHTML = `<strong>${esc(t(gefiltert ? "leer_filter_titel" : "leer_titel"))}</strong>${esc(t(gefiltert ? "leer_filter_text" : "leer_text"))}`;
+}
+$("#suche").addEventListener("input", () => { clearTimeout(sucheTimer); sucheTimer = setTimeout(ladeRechnungen, 250); });
+$("#filter-portal").addEventListener("change", ladeRechnungen);
+$("#filter-lp2").addEventListener("change", ladeRechnungen);
+
+/* Menüs */
+function oeffneMenue(key, fokus=true) {
+  const liste = document.querySelector(`[data-liste="${CSS.escape(key)}"]`), knopf = document.querySelector(`[data-mehr="${CSS.escape(key)}"]`);
+  if (!liste) { zustand.offenesMenue = null; return; }
+  liste.hidden = false; knopf.setAttribute("aria-expanded", "true"); zustand.offenesMenue = key;
+  if (fokus) liste.querySelector("button:not(:disabled)")?.focus();
+}
+function schliesseMenue() {
+  document.querySelectorAll(".mehr-liste").forEach(l => l.hidden = true);
+  document.querySelectorAll("[data-mehr]").forEach(b => b.setAttribute("aria-expanded", "false"));
+  zustand.offenesMenue = null;
+}
+document.addEventListener("click", e => {
+  const mehr = e.target.closest("[data-mehr]");
+  if (mehr) { const offen = zustand.offenesMenue === mehr.dataset.mehr; schliesseMenue(); if (!offen) oeffneMenue(mehr.dataset.mehr); return; }
+  const knopf = e.target.closest("[data-aktion]");
+  if (knopf && !knopf.disabled) { schliesseMenue(); starte(knopf.dataset.aktion, knopf.dataset.portal, knopf.dataset.sichtbar === "1"); return; }
+  if (!e.target.closest(".mehr-liste")) schliesseMenue();
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape" && zustand.offenesMenue) { const k = zustand.offenesMenue; schliesseMenue(); document.querySelector(`[data-mehr="${CSS.escape(k)}"]`)?.focus(); } });
+$("#alle-abrufen").addEventListener("click", () => starte("abrufen", zustand.status?.demo ? zustand.status.portale[0].key : "alle", false));
+$("#lp2-nachholen").addEventListener("click", () => starte("nachholen", null, false));
+$("#stopp").addEventListener("click", async () => { try { await api("/api/stop", {}); } catch(e) { meldung(e.message, true); } });
+
+async function starte(aktion, portal, sichtbar) {
+  try {
+    const info = await api("/api/start", {aktion, portal, sichtbar});
+    zustand.laufNr = info.nr; zustand.protokollBis = 0;
+    $("#log").innerHTML = "";
+    meldung(["anmelden","manuell","aufzeichnen"].includes(aktion) || sichtbar ? t("hinweis_fenster") : t("gestartet", aktionName(aktion, portal, zustand.status.portale)));
+    await aktualisiere(false);
+  } catch(e) { meldung(e.message, true); }
+}
+
+function logZeile(z) {
+  const m = z.match(/^(\d{4}-\d\d-\d\d (\d\d:\d\d:\d\d)) (INFO|WARNING|ERROR|DEBUG)\s+(.*)$/);
+  if (!m) return esc(z);
+  const art = m[3] === "ERROR" ? "e" : m[3] === "WARNING" ? "w" : "";
+  const text = m[4].replace(/ -> .*[\\/]([^\\/]+)$/, " → $1");   // nur Dateiname statt ganzer Pfad
+  return `<span class="z">${m[2]}</span> <span class="${art}">${esc(text)}</span>`;
+}
+
+let warLauf = false, naechste = null;
+async function aktualisiere(planen = true) {
+  let s;
+  try { s = await api("/api/status"); } catch(e) { return; }
+  const lauf = s.lauf;
+  zeichneStatus(s);
+  const lampe = $("#lampe");
+  lampe.className = "lampe" + (lauf?.laeuft ? " an" : lauf && lauf.code !== 0 ? " fehler" : "");
+  $("#stopp").hidden = !lauf?.laeuft;
+  if (lauf) {
+    $("#lauf-titel").textContent = `${aktionName(lauf.aktion, lauf.portal, s.portale)}: ${lauf.laeuft ? t("laeuft") : t("e_" + lauf.ergebnis)}`;
+    if (zustand.laufNr !== lauf.nr) { zustand.laufNr = lauf.nr; zustand.protokollBis = 0; $("#log").innerHTML = ""; }
+    try {
+      const p = await api("/api/protokoll?ab=" + zustand.protokollBis);
+      if (p.zeilen.length) {
+        const pre = $("#log"), unten = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 40;
+        pre.insertAdjacentHTML("beforeend", p.zeilen.map(z => logZeile(z.t)).join("\n") + "\n");
+        zustand.protokollBis = p.bis;
+        if (unten) pre.scrollTop = pre.scrollHeight;
+        if (lauf.laeuft) ladeBaender();
+      }
+    } catch(e) {}
+  }
+  if (warLauf && !lauf?.laeuft) {
+    meldung(t("fertig", aktionName(lauf.aktion, lauf.portal, s.portale), t("e_" + lauf.ergebnis)), lauf.code !== 0 && lauf.code !== -1);
+    ladeBaender(); ladeRechnungen();
+  }
+  warLauf = !!lauf?.laeuft;
+  if (planen) { clearTimeout(naechste); naechste = setTimeout(aktualisiere, warLauf ? 800 : 3000); }
+}
+
+texteSetzen();
+aktualisiere().then(() => { ladeBaender(); ladeRechnungen(); });
+</script>
+</body>
+</html>

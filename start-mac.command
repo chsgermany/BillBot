@@ -4,6 +4,7 @@
 # Doppelklick im Finder öffnet das Menü im Terminal.
 # Mit Argumenten läuft BillBot direkt ohne Menü, z. B. für cron/launchd:
 #   ./start-mac.command --abrufen alle
+#   ./start-mac.command web            Web-Oberfläche (so startet sie "BillBot.command")
 #
 # Beim ersten Start (und wenn sich requirements.txt ändert) wird die
 # Python-Umgebung in ~/.billbot-venv eingerichtet – bewusst außerhalb von OneDrive.
@@ -61,6 +62,11 @@ portal_fragen() {
 einrichten || { read -r -p "Einrichtung fehlgeschlagen. Enter zum Schließen."; exit 2; }
 
 # Direktaufruf (Aufgabenplanung): kein Menü
+if [ "${1:-}" = "web" ]; then
+    shift
+    echo "BillBot-Oberfläche läuft. Zum Beenden dieses Fenster schließen (oder Ctrl+C)."
+    exec "$PY" billbot_web.py "$@"
+fi
 if [ $# -gt 0 ]; then
     "$PY" billbot.py "$@"
     exit $?
@@ -69,7 +75,8 @@ fi
 while true; do
     echo
     echo "=============== BillBot ==============="
-    echo " 1  Demo ansehen (ohne Zugangsdaten)"
+    echo " W  Web-Oberfläche öffnen"
+    echo " 1  Demo ansehen (Web-Oberfläche mit Test-Portal)"
     echo " 2  Alle Portale abrufen"
     echo " 3  Ein Portal abrufen (Browser sichtbar)"
     echo " 4  Manuell: selbst klicken, Downloads ablegen"
@@ -81,7 +88,8 @@ while true; do
     echo " 0  Ende"
     read -r -p "Auswahl: " w
     case "$w" in
-        1) billbot --demo --sichtbar && open "demo/rechnungen" ;;
+        w|W) echo "Zum Beenden Ctrl+C."; "$PY" billbot_web.py ;;
+        1) echo "Zum Beenden Ctrl+C."; "$PY" billbot_web.py --demo ;;
         2) billbot --abrufen alle ;;
         3) p="$(portal_fragen)"; billbot --abrufen "$p" --sichtbar ;;
         4) p="$(portal_fragen)"; billbot --manuell "$p" ;;

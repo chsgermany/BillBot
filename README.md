@@ -10,6 +10,25 @@ legt sie im Ablageordner ab und trägt sie in die LP2-Tabelle `DATEN_SCAN` ein.
 | DHL Paket Geschäftskundenportal | `dhl_paket` | ja |
 | DHL Freight | `dhl_freight` | nein (URL fehlt; offizielle Sales Invoice Push API ist die bessere Wahl) |
 
+## Web-Oberfläche
+
+**Doppelklick auf `BillBot.command` (Mac) bzw. `BillBot.bat` (Windows)** öffnet die
+Oberfläche im Browser unter http://127.0.0.1:8770. Das Terminalfenster dahinter ist
+der Server; Schließen beendet BillBot.
+
+- **Sortierband:** eine Spur je Portal mit den zuletzt geholten Rechnungen, Anzahl,
+  letztem Ergebnis und dem Knopf „Abrufen“. Unter „…“: mit sichtbarem Browser abrufen,
+  Anmelden (Captcha/Zwei-Faktor), selbst herunterladen, Klickpfade aufzeichnen.
+- **Protokoll:** läuft live mit; „Anhalten“ beendet den Vorgang.
+- **Rechnungen:** Suche nach Nummer oder Dateiname, Filter nach Portal und
+  „nicht an LP2 übergeben“, Öffnen der PDF/CSV direkt im Browser.
+- **Deutsch/Englisch** umschaltbar, läuft ohne Internetzugriff (keine fremden Schriften
+  oder Skripte), nur auf diesem Rechner erreichbar (127.0.0.1).
+- **Demo:** `start-…` → Menüpunkt 1, oder `python billbot_web.py --demo`.
+
+Ein Vorgang zur Zeit; die Oberfläche startet dafür `billbot.py` im Hintergrund. Die
+letzten Vorgänge stehen in `rechnungen/laeufe.json`.
+
 ## Starten
 
 Voraussetzung ist nur Python 3.11 oder neuer (Windows: python.org, beim Setup
@@ -25,7 +44,8 @@ Beim ersten Start richtet das Skript alles selbst ein (Pakete, Chromium ca. 150 
 `.env` aus `beispiel.env`) und zeigt dann ein Menü:
 
 ```
- 1  Demo ansehen (ohne Zugangsdaten)
+ W  Web-Oberfläche öffnen
+ 1  Demo ansehen (Web-Oberfläche mit Test-Portal)
  2  Alle Portale abrufen
  3  Ein Portal abrufen (Browser sichtbar)
  4  Manuell: selbst klicken, Downloads ablegen
@@ -113,7 +133,7 @@ python -m pytest tests
 python tests/mock_portal.py 8765        Test-Portal zum Ausprobieren im Browser
 ```
 
-13 Tests gegen ein nachgebildetes Portal mit echtem Browser: Anmeldung mit
+19 Tests, davon 13 gegen ein nachgebildetes Portal mit echtem Browser und 6 für die Web-Oberfläche: Anmeldung mit
 Cookie-Banner, Aktionen-Menü (PDF) und direkter CSV-Link, zwei Seiten, kein
 Doppeltes, Sitzung wiederverwenden, Datumsfilter, Captcha hält an, falsches
 Passwort, fehlende Zugangsdaten, LP2 nicht erreichbar mit Nachholen, ohne LP2.

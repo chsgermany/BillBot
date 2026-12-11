@@ -4,6 +4,7 @@ rem
 rem Doppelklick oeffnet das Menue.
 rem Mit Argumenten laeuft BillBot direkt ohne Menue, z. B. in der Aufgabenplanung:
 rem   start-windows.bat --abrufen alle
+rem   start-windows.bat web            Web-Oberflaeche (so startet sie "BillBot.bat")
 rem
 rem Beim ersten Start (und wenn sich requirements.txt aendert) wird die
 rem Python-Umgebung in %LOCALAPPDATA%\billbot-venv eingerichtet - ausserhalb von OneDrive.
@@ -21,6 +22,12 @@ if errorlevel 1 (
     exit /b 2
 )
 
+if /i "%~1"=="web" (
+    echo BillBot-Oberflaeche laeuft. Zum Beenden dieses Fenster schliessen.
+    "%PY%" billbot_web.py %2 %3 %4 %5
+    exit /b !errorlevel!
+)
+
 rem Direktaufruf (Aufgabenplanung): kein Menue
 if not "%~1"=="" (
     "%PY%" billbot.py %*
@@ -30,7 +37,8 @@ if not "%~1"=="" (
 :menue
 echo.
 echo =============== BillBot ===============
-echo  1  Demo ansehen (ohne Zugangsdaten)
+echo  W  Web-Oberflaeche oeffnen
+echo  1  Demo ansehen (Web-Oberflaeche mit Test-Portal)
 echo  2  Alle Portale abrufen
 echo  3  Ein Portal abrufen (Browser sichtbar)
 echo  4  Manuell: selbst klicken, Downloads ablegen
@@ -44,9 +52,14 @@ set "W="
 set /p "W=Auswahl: "
 if "%W%"=="" exit /b 0
 if "%W%"=="0" exit /b 0
+if /i "%W%"=="W" (
+    echo Zum Beenden Strg+C.
+    "%PY%" billbot_web.py
+    goto menue
+)
 if "%W%"=="1" (
-    call :billbot --demo --sichtbar
-    if exist "demo\rechnungen" start "" explorer "demo\rechnungen"
+    echo Zum Beenden Strg+C.
+    "%PY%" billbot_web.py --demo
     goto menue
 )
 if "%W%"=="2" ( call :billbot --abrufen alle & goto menue )
