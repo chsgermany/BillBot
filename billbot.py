@@ -94,11 +94,21 @@ def starte_kontext(pw, konfig: dict, portal: str, sichtbar: bool):
         viewport={"width": 1400, "height": 900},
     )
     pfad = os.environ.get("RA_BROWSER_PFAD") or b.get("pfad")
+    kanal = os.environ.get("RA_BROWSER_KANAL", b.get("kanal") or "")
     if pfad:
         optionen["executable_path"] = pfad
-    elif b.get("kanal"):
-        optionen["channel"] = b["kanal"]
-    kontext = pw.chromium.launch_persistent_context(**optionen)
+    elif kanal:
+        optionen["channel"] = kanal
+    try:
+        kontext = pw.chromium.launch_persistent_context(**optionen)
+    except PwError as e:
+        if "channel" not in optionen:
+            raise
+        # z. B. kein Edge auf dem Mac: auf das mit Playwright installierte Chromium ausweichen
+        log.warning("Browser '%s' nicht startbar (%s) – nehme Chromium",
+                    kanal, str(e).splitlines()[0][:120])
+        optionen.pop("channel")
+        kontext = pw.chromium.launch_persistent_context(**optionen)
     kontext.set_default_timeout(int(b.get("timeout_s", 30)) * 1000)
     return kontext
 
@@ -449,6 +459,7 @@ def main(argv=None) -> int:
     g.add_argument("--manuell", metavar="PORTAL", help="selbst klicken, Downloads werden abgelegt")
     g.add_argument("--aufzeichnen", metavar="PORTAL", help="Playwright-Recorder mit Portal-Profil")
     g.add_argument("--nachholen", action="store_true", help="nur offene LP2-Einträge nachtragen")
+    g.add_argument("--demo", action="store_true", help="Demo gegen das eingebaute Test-Portal")
     ap.add_argument("--konfig", default=str(Path(__file__).with_name("portale.yaml")))
     ap.add_argument("--sichtbar", action="store_true", help="Browserfenster anzeigen")
     ap.add_argument("--seit-tagen", type=int, help="nur Rechnungen der letzten N Tage")
@@ -456,10 +467,21 @@ def main(argv=None) -> int:
     ap.add_argument("-v", "--ausfuehrlich", action="store_true")
     a = ap.parse_args(argv)
 
+    demo_server = None
     try:
+        if a.demo:
+            # Test-Portal im selben Prozess starten, Demo-Konfiguration darauf zeigen lassen
+            sys.path.insert(0, str(Path(__file__).resolve().parent / "tests"))
+            import mock_portal
+
+            demo_server = mock_portal.starte(0)
+            a.konfig = str(Path(__file__).with_name("demo.yaml"))
+            a.abrufen, a.ohne_lp2 = "demo", True
         konfig_datei = Path(a.konfig)
         lade_env_datei(konfig_datei.resolve().parent / ".env")
         konfig = lade_konfig(konfig_datei)
+        if demo_server:
+            konfig["portale"]["demo"]["start_url"] = f"http://127.0.0.1:{demo_server.server_port}/"
     except (KonfigFehler, yaml.YAMLError) as e:
         print(f"Konfiguration: {e}", file=sys.stderr)
         return 2

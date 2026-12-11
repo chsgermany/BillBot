@@ -10,22 +10,47 @@ legt sie im Ablageordner ab und trägt sie in die LP2-Tabelle `DATEN_SCAN` ein.
 | DHL Paket Geschäftskundenportal | `dhl_paket` | ja |
 | DHL Freight | `dhl_freight` | nein (URL fehlt; offizielle Sales Invoice Push API ist die bessere Wahl) |
 
-## Einrichten (Windows oder Mac)
+## Starten
+
+Voraussetzung ist nur Python 3.11 oder neuer (Windows: python.org, beim Setup
+„Add python.exe to PATH“ anhaken; Mac: python.org oder `xcode-select --install`).
+
+| | Windows | Mac |
+|---|---|---|
+| Starten | Doppelklick auf `start-windows.bat` | Doppelklick auf `start-mac.command` |
+| Python-Umgebung | `%LOCALAPPDATA%\billbot-venv` | `~/.billbot-venv` |
+| Browser | Edge (vorhanden), sonst Chromium | Chromium (Playwright) |
+
+Beim ersten Start richtet das Skript alles selbst ein (Pakete, Chromium ca. 150 MB,
+`.env` aus `beispiel.env`) und zeigt dann ein Menü:
 
 ```
-python -m venv .venv
-.venv\Scripts\activate            (Mac: source .venv/bin/activate)
-pip install -r requirements.txt
-python -m playwright install chromium   (nur nötig, wenn browser.kanal leer ist; unter Windows reicht msedge)
-copy beispiel.env .env           und Zugangsdaten eintragen
+ 1  Demo ansehen (ohne Zugangsdaten)
+ 2  Alle Portale abrufen
+ 3  Ein Portal abrufen (Browser sichtbar)
+ 4  Manuell: selbst klicken, Downloads ablegen
+ 5  Anmelden (Captcha / Zwei-Faktor)
+ 6  Klickpfade aufzeichnen (Recorder)
+ 7  Offene LP2-Einträge nachholen
+ 8  Ordner mit Rechnungen öffnen
+ 9  Tests ausführen
 ```
+
+Die Python-Umgebung liegt bewusst außerhalb von OneDrive. Ändert sich
+`requirements.txt`, installiert das Skript beim nächsten Start nach.
+
+**Mac:** Blockiert macOS den ersten Doppelklick („nicht verifizierter Entwickler“),
+einmal Rechtsklick → Öffnen. Fehlt das Ausführungsrecht: `chmod +x start-mac.command`.
+
+**Automatisch (ohne Menü):** Mit Argumenten laufen die Skripte direkt durch.
+- Windows-Aufgabenplanung: Programm `start-windows.bat`, Argumente `--abrufen alle`,
+  „Starten in“ = BillBot-Ordner, z. B. täglich 06:30.
+- Mac (crontab -e): `30 6 * * 1-5 "$HOME/Library/CloudStorage/OneDrive-Persönlich/TC/Entwicklung/BillBot/start-mac.command" --abrufen alle`
 
 ## Ausprobieren ohne Zugangsdaten (Demo)
 
-Terminal 1: `python tests/mock_portal.py 8765` (Test-Portal, im Browser unter http://127.0.0.1:8765 ansehbar)
-Terminal 2: `python billbot.py --konfig demo.yaml --abrufen demo --sichtbar`
-
-BillBot meldet sich an, öffnet die Rechnungsliste, lädt 5 Rechnungen als PDF und CSV über zwei
+Menüpunkt 1 oder `python billbot.py --demo --sichtbar`: BillBot startet ein
+eingebautes Test-Portal, meldet sich an, lädt 5 Rechnungen als PDF und CSV über zwei
 Seiten und legt sie in `demo/rechnungen/demo/<jahr>/` ab. Ein zweiter Lauf lädt nichts doppelt.
 
 ## Die Selektoren einmal je Portal prüfen
@@ -43,15 +68,15 @@ Konto nicht ansehen. Je Portal:
 ## Betrieb
 
 ```
-python billbot.py --abrufen alle                 alle aktiven Portale
+python billbot.py --abrufen alle                 alle aktiven Portale (oder per Startskript, s. o.)
 python billbot.py --abrufen dhl_express --seit-tagen 30
 python billbot.py --anmelden ups                 sichtbar anmelden (Zwei-Faktor, "Gerät merken")
 python billbot.py --manuell dhl_paket            selbst klicken; jeder Download wird abgelegt
 python billbot.py --nachholen                    offene LP2-Einträge nachtragen
+python billbot.py --demo --sichtbar              Demo mit eingebautem Test-Portal
 python billbot.py --abrufen alle --ohne-lp2      nur Dateien
 ```
 
-Windows-Aufgabenplanung: z. B. täglich 06:30 `--abrufen alle`.
 
 **Rückgabecodes:** 0 ok · 1 Fehler bei einem Portal oder LP2 · 2 Konfiguration/Aufruf falsch ·
 3 Anmeldung braucht einen Menschen.
