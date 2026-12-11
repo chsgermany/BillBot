@@ -74,7 +74,9 @@ def ersetze_variablen(text):
     def ers(m):
         wert = os.environ.get(m.group(1))
         if wert is None:
-            raise KonfigFehler(f"Umgebungsvariable {m.group(1)} ist nicht gesetzt")
+            raise KonfigFehler(f"{m.group(1)} ist nicht gesetzt – in .env eintragen")
+        if not wert.strip():
+            raise KonfigFehler(f"{m.group(1)} ist leer – in .env eintragen")
         return wert
 
     return _VAR.sub(ers, text)
@@ -432,6 +434,7 @@ def richte_protokoll_ein(ordner: Path, ausfuehrlich: bool):
 
 
 def portale_waehlen(konfig, name: str) -> list[str]:
+    name = name.strip().lower()
     if name == "alle":
         return [p for p, pk in konfig["portale"].items() if pk.get("aktiv", True)]
     if name not in konfig["portale"]:

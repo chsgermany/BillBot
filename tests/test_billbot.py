@@ -160,6 +160,15 @@ def test_ohne_lp2(umgebung):
     assert len(dateien(umgebung)) == 10 and lp2_zeilen(umgebung) == []
 
 
+def test_leere_zugangsdaten_sind_konfigurationsfehler(umgebung, monkeypatch):
+    monkeypatch.setenv("TEST_BENUTZER", "")
+    assert lauf(umgebung, "--abrufen", "test") == 2
+
+
+def test_portalname_gross_geschrieben(umgebung):
+    assert lauf(umgebung, "--abrufen", "TEST", "--ohne-lp2") == 0
+
+
 def test_unbekanntes_portal(umgebung):
     assert lauf(umgebung, "--abrufen", "fedex") == 2
 
