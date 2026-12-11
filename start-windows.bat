@@ -118,7 +118,7 @@ if not "%ALT%"=="%NEU%" (
     echo == Installiere Pakete ==
     "%PY%" -m pip install --upgrade pip -q || exit /b 1
     "%PY%" -m pip install -r requirements.txt -q || exit /b 1
-    echo == Installiere Browser Chromium ^(einmalig, ca. 150 MB; Edge wird bevorzugt^) ==
+    echo == Installiere Browser Chromium ^(einmalig, ca. 150 MB; nur falls weder Chrome noch Edge da sind^) ==
     "%PY%" -m playwright install chromium || exit /b 1
     >"%VENV%\.requirements.sha" echo %NEU%
 )

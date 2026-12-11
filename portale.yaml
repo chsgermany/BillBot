@@ -15,7 +15,7 @@ profil_ordner: profile             # Browser-Profile je Portal (Cookies, "Gerät
 protokoll_ordner: protokoll
 
 browser:
-  kanal: msedge                    # Windows: Edge ist da, kein Browser-Download nötig. Mac: chrome oder leer lassen
+  kanal: [chrome, msedge]          # Reihenfolge: erst Chrome, dann Edge, zuletzt mitinstalliertes Chromium
   sprache: de-DE
   timeout_s: 30
 

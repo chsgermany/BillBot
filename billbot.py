@@ -96,21 +96,26 @@ def starte_kontext(pw, konfig: dict, portal: str, sichtbar: bool):
         viewport={"width": 1400, "height": 900},
     )
     pfad = os.environ.get("RA_BROWSER_PFAD") or b.get("pfad")
-    kanal = os.environ.get("RA_BROWSER_KANAL", b.get("kanal") or "")
     if pfad:
-        optionen["executable_path"] = pfad
-    elif kanal:
-        optionen["channel"] = kanal
-    try:
-        kontext = pw.chromium.launch_persistent_context(**optionen)
-    except PwError as e:
-        if "channel" not in optionen:
-            raise
-        # z. B. kein Edge auf dem Mac: auf das mit Playwright installierte Chromium ausweichen
-        log.warning("Browser '%s' nicht startbar (%s) – nehme Chromium",
-                    kanal, str(e).splitlines()[0][:120])
-        optionen.pop("channel")
-        kontext = pw.chromium.launch_persistent_context(**optionen)
+        kontext = pw.chromium.launch_persistent_context(executable_path=pfad, **optionen)
+    else:
+        # Reihenfolge der Browser, z. B. [chrome, msedge]; zuletzt das mit Playwright installierte Chromium
+        kanaele = os.environ.get("RA_BROWSER_KANAL", b.get("kanal") or "")
+        if isinstance(kanaele, str):
+            kanaele = [k.strip() for k in kanaele.split(",")]
+        kanaele = [k for k in kanaele if k and k.lower() != "chromium"] + [None]
+        kontext, letzter_fehler = None, None
+        for kanal in kanaele:
+            try:
+                kontext = pw.chromium.launch_persistent_context(
+                    **optionen, **({"channel": kanal} if kanal else {}))
+                log.debug("Browser: %s", kanal or "Chromium")
+                break
+            except PwError as e:
+                letzter_fehler = e
+                log.info("Browser '%s' nicht verfügbar – nächster", kanal or "chromium")
+        if kontext is None:
+            raise letzter_fehler
     kontext.set_default_timeout(int(b.get("timeout_s", 30)) * 1000)
     return kontext
 
@@ -503,12 +508,22 @@ def main(argv=None) -> int:
             profil = konfig["profil_ordner"] / portal
             profil.mkdir(parents=True, exist_ok=True)
             url = ersetze_variablen(konfig["portale"][portal]["start_url"])
-            befehl = [sys.executable, "-m", "playwright", "codegen", "--user-data-dir", str(profil),
-                      "--target", "python", url]
-            kanal = (konfig.get("browser") or {}).get("kanal")
-            if kanal:
-                befehl[4:4] = ["--channel", kanal]
-            return subprocess.call(befehl)
+            kanaele = os.environ.get("RA_BROWSER_KANAL", (konfig.get("browser") or {}).get("kanal") or "")
+            if isinstance(kanaele, str):
+                kanaele = [k.strip() for k in kanaele.split(",")]
+            code = 1
+            for kanal in [k for k in kanaele if k and k.lower() != "chromium"] + [None]:
+                befehl = [sys.executable, "-m", "playwright", "codegen", "--user-data-dir", str(profil),
+                          "--target", "python", url]
+                if kanal:
+                    befehl[4:4] = ["--channel", kanal]
+                start = time.monotonic()
+                code = subprocess.call(befehl)
+                # Bricht der Recorder sofort ab, fehlt meist der Browser: nächsten versuchen
+                if code == 0 or time.monotonic() - start > 15:
+                    break
+                log.info("Recorder mit '%s' nicht startbar – nächster Browser", kanal or "chromium")
+            return code
 
         code = 0
         with sync_playwright() as pw:

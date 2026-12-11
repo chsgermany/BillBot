@@ -38,7 +38,7 @@ Voraussetzung ist nur Python 3.11 oder neuer (Windows: python.org, beim Setup
 |---|---|---|
 | Starten | Doppelklick auf `start-windows.bat` | Doppelklick auf `start-mac.command` |
 | Python-Umgebung | `%LOCALAPPDATA%\billbot-venv` | `~/.billbot-venv` |
-| Browser | Edge (vorhanden), sonst Chromium | Chromium (Playwright) |
+| Browser | Chrome, sonst Edge, sonst Chromium | Chrome, sonst Chromium |
 
 Beim ersten Start richtet das Skript alles selbst ein (Pakete, Chromium ca. 150 MB,
 `.env` aus `beispiel.env`) und zeigt dann ein Menü:
@@ -58,6 +58,12 @@ Beim ersten Start richtet das Skript alles selbst ein (Pakete, Chromium ca. 150 
 
 Die Python-Umgebung liegt bewusst außerhalb von OneDrive. Ändert sich
 `requirements.txt`, installiert das Skript beim nächsten Start nach.
+
+**Browser für die Portale:** BillBot steuert einen eigenen Browser mit eigenem Profil je
+Portal (`profile/<portal>`), nicht dein geöffnetes Chrome-Fenster. Welcher es ist, legt
+`browser.kanal` in `portale.yaml` fest: Vorgabe `[chrome, msedge]`, also Chrome, ohne
+Chrome Edge, zuletzt das mitinstallierte Chromium. Nach einem Wechsel des Browsers
+einmal neu anmelden.
 
 **Mac:** Blockiert macOS den ersten Doppelklick („nicht verifizierter Entwickler“),
 einmal Rechtsklick → Öffnen. Fehlt das Ausführungsrecht: `chmod +x start-mac.command`.
