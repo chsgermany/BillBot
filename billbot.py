@@ -1,0 +1,518 @@
+#!/usr/bin/env python3
+"""BillBot – Rechnungsabruf DHL / UPS per Browser-Automatisierung (Playwright).
+
+Lädt Rechnungen aus den Kundenportalen (UPS Billing Center, DHL Express MyBill,
+DHL Paket Geschäftskundenportal, DHL Freight), legt sie im Ablageordner ab und
+trägt sie in die LP2-Tabelle DATEN_SCAN ein.
+
+Aufrufe:
+  python billbot.py --abrufen alle            alle aktiven Portale abholen
+  python billbot.py --abrufen ups --sichtbar  mit sichtbarem Browser
+  python billbot.py --anmelden dhl_express    einmal von Hand anmelden (MFA)
+  python billbot.py --manuell ups             selbst klicken, Downloads werden abgelegt
+  python billbot.py --aufzeichnen ups         Playwright-Recorder zum Finden der Selektoren
+  python billbot.py --nachholen               offene LP2-Einträge nachtragen
+
+Rückgabecodes: 0 = ok, 1 = Fehler bei mindestens einem Portal,
+               2 = Aufruf/Konfiguration falsch, 3 = Anmeldung von Hand nötig
+"""
+from __future__ import annotations
+
+import argparse
+import logging
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import yaml
+from playwright.sync_api import Error as PwError
+from playwright.sync_api import Page, TimeoutError as PwTimeout, sync_playwright
+
+from ablage import Ablage, Status
+from lp2 import Lp2
+
+log = logging.getLogger("billbot")
+
+
+class KonfigFehler(Exception):
+    pass
+
+
+class AnmeldungNoetig(Exception):
+    pass
+
+
+# --------------------------------------------------------------------------- Konfiguration
+
+def lade_konfig(datei: Path) -> dict:
+    if not datei.exists():
+        raise KonfigFehler(f"Konfiguration {datei} nicht gefunden")
+    k = yaml.safe_load(datei.read_text(encoding="utf-8")) or {}
+    basis = datei.resolve().parent
+    for schluessel, vorgabe in (("ablage_ordner", "rechnungen"), ("profil_ordner", "profile"),
+                                ("protokoll_ordner", "protokoll")):
+        k[schluessel] = (basis / os.path.expandvars(k.get(schluessel, vorgabe))).resolve()
+    lp2 = k.setdefault("lp2", {})
+    lp2["sql_datei"] = (basis / lp2.get("sql_datei", "lp2.sql")).resolve()
+    if not k.get("portale"):
+        raise KonfigFehler("Abschnitt 'portale' fehlt")
+    return k
+
+
+_VAR = re.compile(r"\$\{([A-Za-z0-9_]+)\}")
+
+
+def ersetze_variablen(text):
+    if not isinstance(text, str):
+        return text
+
+    def ers(m):
+        wert = os.environ.get(m.group(1))
+        if wert is None:
+            raise KonfigFehler(f"Umgebungsvariable {m.group(1)} ist nicht gesetzt")
+        return wert
+
+    return _VAR.sub(ers, text)
+
+
+# --------------------------------------------------------------------------- Browser
+
+def starte_kontext(pw, konfig: dict, portal: str, sichtbar: bool):
+    profil = konfig["profil_ordner"] / portal
+    profil.mkdir(parents=True, exist_ok=True)
+    b = konfig.get("browser") or {}
+    optionen = dict(
+        user_data_dir=str(profil),
+        headless=not sichtbar,
+        accept_downloads=True,
+        locale=b.get("sprache", "de-DE"),
+        viewport={"width": 1400, "height": 900},
+    )
+    pfad = os.environ.get("RA_BROWSER_PFAD") or b.get("pfad")
+    if pfad:
+        optionen["executable_path"] = pfad
+    elif b.get("kanal"):
+        optionen["channel"] = b["kanal"]
+    kontext = pw.chromium.launch_persistent_context(**optionen)
+    kontext.set_default_timeout(int(b.get("timeout_s", 30)) * 1000)
+    return kontext
+
+
+def sichtbar_jetzt(page: Page, selektor: str) -> bool:
+    try:
+        return page.locator(selektor).first.is_visible()
+    except PwError:
+        return False
+
+
+def fuehre_schritte(page: Page, schritte: list | None, zeile=None):
+    """Kleine Ablaufsprache aus portale.yaml. Selektoren sind Playwright-Selektoren
+    (CSS, text=..., role=...). Mit zeile gesetzt wirkt 'klick_in_zeile' innerhalb der Tabellenzeile."""
+    for schritt in schritte or []:
+        if not isinstance(schritt, dict) or len(schritt) != 1:
+            raise KonfigFehler(f"Schritt muss genau einen Befehl haben: {schritt}")
+        befehl, arg = next(iter(schritt.items()))
+        log.debug("Schritt %s %s", befehl, arg if befehl != "fuelle" else arg.get("feld"))
+        if befehl == "geh_zu":
+            page.goto(ersetze_variablen(arg), wait_until="domcontentloaded")
+        elif befehl == "klick":
+            page.locator(arg).first.click()
+        elif befehl == "klick_in_zeile":
+            if zeile is None:
+                raise KonfigFehler("klick_in_zeile nur innerhalb von 'downloads' erlaubt")
+            zeile.locator(arg).first.click()
+        elif befehl == "fuelle":
+            page.locator(arg["feld"]).first.fill(ersetze_variablen(str(arg["wert"])))
+        elif befehl == "druecke":
+            page.locator(arg["feld"]).first.press(arg.get("taste", "Enter"))
+        elif befehl == "waehle":
+            page.locator(arg["feld"]).first.select_option(ersetze_variablen(str(arg["wert"])))
+        elif befehl == "warte_auf":
+            page.locator(arg).first.wait_for(state="visible")
+        elif befehl == "warte_ms":
+            page.wait_for_timeout(int(arg))
+        elif befehl == "warte_netz":
+            try:
+                page.wait_for_load_state("networkidle", timeout=int(arg or 15000))
+            except PwTimeout:
+                pass
+        elif befehl == "wenn_sichtbar":
+            if sichtbar_jetzt(page, arg["selektor"]):
+                fuehre_schritte(page, arg.get("dann"), zeile)
+            else:
+                fuehre_schritte(page, arg.get("sonst"), zeile)
+        else:
+            raise KonfigFehler(f"Unbekannter Schritt '{befehl}'")
+
+
+def warte_auf_zustand(page: Page, angemeldet: str, mensch: list[str], sekunden: float) -> str:
+    """Gibt 'angemeldet', 'mensch' (Captcha/MFA sichtbar) oder 'zeit' zurück."""
+    ende = time.monotonic() + sekunden
+    while time.monotonic() < ende:
+        if sichtbar_jetzt(page, angemeldet):
+            return "angemeldet"
+        if any(sichtbar_jetzt(page, s) for s in mensch):
+            return "mensch"
+        page.wait_for_timeout(500)
+    return "zeit"
+
+
+def anmelden(page: Page, pk: dict, portal: str, sichtbar: bool):
+    a = pk.get("anmeldung") or {}
+    angemeldet = a.get("angemeldet_wenn")
+    if not angemeldet:
+        raise KonfigFehler(f"{portal}: anmeldung.angemeldet_wenn fehlt")
+    mensch = a.get("mensch_noetig_wenn") or []
+    warte_s = float(a.get("warte_s", 15))
+
+    zustand = warte_auf_zustand(page, angemeldet, [], warte_s)
+    if zustand == "angemeldet":
+        log.info("%s: Sitzung noch gültig", portal)
+        return
+    if a.get("schritte"):
+        log.info("%s: melde an", portal)
+        fuehre_schritte(page, a["schritte"])
+        zustand = warte_auf_zustand(page, angemeldet, mensch, float(a.get("nach_anmeldung_s", 30)))
+        if zustand == "angemeldet":
+            return
+    # Captcha, Zwei-Faktor oder unbekannte Seite: nie automatisch umgehen,
+    # sondern einen Menschen fragen.
+    if sichtbar:
+        log.warning("%s: Bitte im Browserfenster die Anmeldung abschließen (Captcha/Code). "
+                    "Ich warte bis zu 5 Minuten.", portal)
+        if warte_auf_zustand(page, angemeldet, [], 300) == "angemeldet":
+            return
+    raise AnmeldungNoetig(
+        f"{portal}: Anmeldung braucht einen Menschen ({'Captcha/Zwei-Faktor' if zustand == 'mensch' else 'Anmeldeseite unbekannt oder Daten falsch'}). "
+        f"Einmal 'python billbot.py --anmelden {portal}' ausführen.")
+
+
+def lies_text(zeile, selektor: str | None) -> str:
+    if not selektor:
+        return ""
+    if selektor == "zeile":
+        try:
+            return " ".join(zeile.inner_text(timeout=5000).split())
+        except PwError:
+            return ""
+    loc = zeile.locator(selektor).first
+    try:
+        if loc.count() == 0:
+            return ""
+        return " ".join(loc.inner_text(timeout=5000).split())
+    except PwError:
+        return ""
+
+
+def parse_datum(text: str, formate) -> datetime | None:
+    if not text:
+        return None
+    for f in ([formate] if isinstance(formate, str) else (formate or [])):
+        try:
+            return datetime.strptime(text.strip(), f)
+        except ValueError:
+            continue
+    return None
+
+
+def speichere_download(download, ablage: Ablage, portal: str, rechnungsnr: str, datum) -> Path | None:
+    vorschlag = download.suggested_filename or "rechnung.pdf"
+    tmp = Path(tempfile.mkdtemp(prefix="ra_")) / vorschlag
+    download.save_as(str(tmp))
+    ziel = ablage.uebernehmen(portal, rechnungsnr, tmp, vorschlag, datum)
+    try:
+        tmp.parent.rmdir()
+    except OSError:
+        pass
+    return ziel
+
+
+def lade_liste(page: Page, pk: dict, portal: str, ablage: Ablage, seit: datetime | None) -> int:
+    liste = pk.get("liste") or {}
+    if not liste.get("zeilen") or not liste.get("downloads"):
+        raise KonfigFehler(f"{portal}: liste.zeilen und liste.downloads sind Pflicht")
+    muster = re.compile(liste["nummer_muster"]) if liste.get("nummer_muster") else None
+    neu = 0
+    for seite in range(1, int(liste.get("max_seiten", 20)) + 1):
+        try:
+            page.locator(liste["zeilen"]).first.wait_for(state="visible",
+                                                         timeout=int(liste.get("warte_s", 20)) * 1000)
+        except PwTimeout:
+            log.info("%s: keine Rechnungszeilen gefunden (Seite %d)", portal, seite)
+            break
+        zeilen = page.locator(liste["zeilen"])
+        anzahl = zeilen.count()
+        log.info("%s: Seite %d, %d Zeilen", portal, seite, anzahl)
+        aelter_gefunden = False
+        for i in range(anzahl):
+            zeile = zeilen.nth(i)
+            nr = lies_text(zeile, liste.get("rechnungsnummer"))
+            if muster:
+                m = muster.search(nr)
+                nr = (m.group(1) if m and m.groups() else m.group(0)) if m else ""
+            if not nr:
+                continue
+            datum = parse_datum(lies_text(zeile, liste.get("datum")), liste.get("datum_format"))
+            if seit and datum and datum < seit:
+                aelter_gefunden = True
+                continue
+            if ablage.status.hat_rechnung(portal, nr):
+                continue
+            for dl in liste["downloads"]:
+                try:
+                    fuehre_schritte(page, dl.get("vorher"), zeile)
+                    with page.expect_download(timeout=int(dl.get("timeout_s", 60)) * 1000) as info:
+                        if dl.get("klick_in_zeile"):
+                            zeile.locator(dl["klick_in_zeile"]).first.click()
+                        else:
+                            page.locator(dl["klick"]).first.click()
+                    ziel = speichere_download(info.value, ablage, portal, nr, datum)
+                    if ziel:
+                        neu += 1
+                        log.info("%s: %s -> %s", portal, nr, ziel)
+                    fuehre_schritte(page, dl.get("nachher"), zeile)
+                except PwTimeout:
+                    if dl.get("optional"):
+                        continue
+                    raise
+        if liste.get("liste_absteigend", True) and aelter_gefunden:
+            break
+        weiter = liste.get("naechste_seite")
+        if not weiter or not sichtbar_jetzt(page, weiter):
+            break
+        knopf = page.locator(weiter).first
+        if not knopf.is_enabled() or knopf.get_attribute("aria-disabled") == "true":
+            break
+        knopf.click()
+        page.wait_for_timeout(int(liste.get("seitenwechsel_ms", 1500)))
+    return neu
+
+
+def bildschirmfoto(page, konfig, portal):
+    try:
+        konfig["protokoll_ordner"].mkdir(parents=True, exist_ok=True)
+        pfad = konfig["protokoll_ordner"] / f"fehler_{portal}_{datetime.now():%Y%m%d_%H%M%S}.png"
+        page.screenshot(path=str(pfad), full_page=True)
+        log.error("%s: Bildschirmfoto %s", portal, pfad)
+    except Exception:
+        pass
+
+
+def abrufen(pw, konfig: dict, portal: str, ablage: Ablage, sichtbar: bool, seit) -> int:
+    pk = konfig["portale"][portal]
+    kontext = starte_kontext(pw, konfig, portal, sichtbar)
+    page = kontext.pages[0] if kontext.pages else kontext.new_page()
+    try:
+        page.goto(ersetze_variablen(pk["start_url"]), wait_until="domcontentloaded")
+        anmelden(page, pk, portal, sichtbar)
+        fuehre_schritte(page, pk.get("zur_liste"))
+        return lade_liste(page, pk, portal, ablage, seit)
+    except (KonfigFehler, AnmeldungNoetig):
+        bildschirmfoto(page, konfig, portal)
+        raise
+    except Exception:
+        bildschirmfoto(page, konfig, portal)
+        raise
+    finally:
+        kontext.close()
+
+
+def manuell(pw, konfig: dict, portal: str, ablage: Ablage) -> int:
+    """Sichtbarer Browser mit gespeicherter Sitzung. Jede Datei, die der Benutzer
+    herunterlädt, wird abgelegt. Ende: Browserfenster schließen."""
+    pk = konfig["portale"][portal]
+    kontext = starte_kontext(pw, konfig, portal, sichtbar=True)
+    warteschlange = []
+
+    def beobachte(p):
+        p.on("download", lambda d: warteschlange.append(d))
+
+    for p in kontext.pages:
+        beobachte(p)
+    kontext.on("page", beobachte)
+    page = kontext.pages[0] if kontext.pages else kontext.new_page()
+    page.goto(ersetze_variablen(pk["start_url"]), wait_until="domcontentloaded")
+    log.info("%s: Browser offen. Anmelden und Rechnungen herunterladen; zum Beenden Fenster schließen.",
+             portal)
+    neu = 0
+    muster = re.compile((pk.get("liste") or {}).get("nummer_muster") or r"(.+)")
+    while True:
+        offen = [p for p in kontext.pages if not p.is_closed()]
+        while warteschlange:
+            d = warteschlange.pop(0)
+            stamm = Path(d.suggested_filename or "datei").stem
+            m = muster.search(stamm)
+            nr = (m.group(1) if m and m.groups() else (m.group(0) if m else stamm)) or stamm
+            try:
+                ziel = speichere_download(d, ablage, portal, nr, None)
+                if ziel:
+                    neu += 1
+                    log.info("%s: abgelegt %s", portal, ziel)
+                else:
+                    log.info("%s: %s schon vorhanden", portal, d.suggested_filename)
+            except PwError as e:
+                log.error("%s: Download fehlgeschlagen: %s", portal, e)
+        if not offen:
+            break
+        try:
+            offen[-1].wait_for_timeout(500)
+        except PwError:
+            pass
+    try:
+        kontext.close()
+    except PwError:
+        pass
+    return neu
+
+
+# --------------------------------------------------------------------------- LP2
+
+def lp2_nachtragen(konfig: dict, status: Status) -> int:
+    lk = konfig.get("lp2") or {}
+    if not lk.get("aktiv"):
+        return 0
+    offen = status.lp2_offen()
+    if not offen:
+        return 0
+    try:
+        db = Lp2(lk["sql_datei"], os.environ.get(lk.get("verbindung_env", "LP2_ODBC")))
+    except Exception as e:
+        log.error("LP2: keine Verbindung (%s) – %d Einträge bleiben offen", e, len(offen))
+        return -1
+    fehler = 0
+    try:
+        for portal, nr, datei, pruef in offen:
+            pfad = Path(datei)
+            quelle = (konfig["portale"].get(portal) or {}).get("quelle", portal.upper())
+            werte = dict(quelle=quelle, referenz=nr, dateiname=pfad.name, pfad=str(pfad),
+                         pruefsumme=pruef, dateityp=pfad.suffix.lstrip(".").upper(),
+                         erstellt=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                         status=lk.get("status", "NEU"))
+            try:
+                angelegt = db.eintragen(werte)
+                status.lp2_ergebnis(portal, nr, datei, True)
+                log.info("LP2: %s %s %s", "angelegt" if angelegt else "schon vorhanden", quelle, pfad.name)
+            except Exception as e:
+                fehler += 1
+                status.lp2_ergebnis(portal, nr, datei, False, str(e)[:500])
+                log.error("LP2: %s nicht eingetragen: %s", pfad.name, e)
+    finally:
+        db.schliessen()
+    return -fehler if fehler else len(offen)
+
+
+# --------------------------------------------------------------------------- Programm
+
+def richte_protokoll_ein(ordner: Path, ausfuehrlich: bool):
+    ordner.mkdir(parents=True, exist_ok=True)
+    fmt = logging.Formatter("%(asctime)s %(levelname)-7s %(message)s", "%Y-%m-%d %H:%M:%S")
+    log.setLevel(logging.DEBUG if ausfuehrlich else logging.INFO)
+    for h in list(log.handlers):
+        log.removeHandler(h)
+        h.close()
+    for h in (logging.StreamHandler(sys.stdout),
+              logging.FileHandler(ordner / f"abruf_{datetime.now():%Y%m}.log", encoding="utf-8")):
+        h.setFormatter(fmt)
+        log.addHandler(h)
+
+
+def portale_waehlen(konfig, name: str) -> list[str]:
+    if name == "alle":
+        return [p for p, pk in konfig["portale"].items() if pk.get("aktiv", True)]
+    if name not in konfig["portale"]:
+        raise KonfigFehler(f"Portal '{name}' unbekannt. Vorhanden: {', '.join(konfig['portale'])}")
+    return [name]
+
+
+def lade_env_datei(datei: Path):
+    """Einfaches .env-Format KEY=Wert; vorhandene Umgebungsvariablen gewinnen."""
+    if not datei.exists():
+        return
+    for zeile in datei.read_text(encoding="utf-8").splitlines():
+        zeile = zeile.strip()
+        if not zeile or zeile.startswith("#") or "=" not in zeile:
+            continue
+        k, v = zeile.split("=", 1)
+        os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description="BillBot: Rechnungen aus DHL- und UPS-Portalen abholen")
+    g = ap.add_mutually_exclusive_group(required=True)
+    g.add_argument("--abrufen", metavar="PORTAL", help="Portalname oder 'alle'")
+    g.add_argument("--anmelden", metavar="PORTAL", help="sichtbarer Browser zum Anmelden (MFA)")
+    g.add_argument("--manuell", metavar="PORTAL", help="selbst klicken, Downloads werden abgelegt")
+    g.add_argument("--aufzeichnen", metavar="PORTAL", help="Playwright-Recorder mit Portal-Profil")
+    g.add_argument("--nachholen", action="store_true", help="nur offene LP2-Einträge nachtragen")
+    ap.add_argument("--konfig", default=str(Path(__file__).with_name("portale.yaml")))
+    ap.add_argument("--sichtbar", action="store_true", help="Browserfenster anzeigen")
+    ap.add_argument("--seit-tagen", type=int, help="nur Rechnungen der letzten N Tage")
+    ap.add_argument("--ohne-lp2", action="store_true", help="nicht in DATEN_SCAN eintragen")
+    ap.add_argument("-v", "--ausfuehrlich", action="store_true")
+    a = ap.parse_args(argv)
+
+    try:
+        konfig_datei = Path(a.konfig)
+        lade_env_datei(konfig_datei.resolve().parent / ".env")
+        konfig = lade_konfig(konfig_datei)
+    except (KonfigFehler, yaml.YAMLError) as e:
+        print(f"Konfiguration: {e}", file=sys.stderr)
+        return 2
+    richte_protokoll_ein(konfig["protokoll_ordner"], a.ausfuehrlich)
+    status = Status(konfig["ablage_ordner"] / "abruf_status.db")
+    ablage = Ablage(konfig["ablage_ordner"], status)
+    if a.ohne_lp2:
+        konfig["lp2"]["aktiv"] = False
+
+    try:
+        if a.nachholen:
+            return 1 if lp2_nachtragen(konfig, status) < 0 else 0
+
+        if a.aufzeichnen:
+            portal = portale_waehlen(konfig, a.aufzeichnen)[0]
+            profil = konfig["profil_ordner"] / portal
+            profil.mkdir(parents=True, exist_ok=True)
+            url = ersetze_variablen(konfig["portale"][portal]["start_url"])
+            befehl = [sys.executable, "-m", "playwright", "codegen", "--user-data-dir", str(profil),
+                      "--target", "python", url]
+            kanal = (konfig.get("browser") or {}).get("kanal")
+            if kanal:
+                befehl[4:4] = ["--channel", kanal]
+            return subprocess.call(befehl)
+
+        code = 0
+        with sync_playwright() as pw:
+            if a.anmelden or a.manuell:
+                portal = portale_waehlen(konfig, a.anmelden or a.manuell)[0]
+                n = manuell(pw, konfig, portal, ablage)
+                log.info("%s: %d Datei(en) abgelegt, Sitzung gespeichert", portal, n)
+            else:
+                seit = datetime.now() - timedelta(days=a.seit_tagen) if a.seit_tagen else None
+                for portal in portale_waehlen(konfig, a.abrufen):
+                    try:
+                        n = abrufen(pw, konfig, portal, ablage, a.sichtbar, seit)
+                        log.info("%s: fertig, %d neue Datei(en)", portal, n)
+                    except AnmeldungNoetig as e:
+                        log.error(str(e))
+                        if code == 0:
+                            code = 3
+                    except KonfigFehler:
+                        raise
+                    except Exception as e:
+                        log.exception("%s: Abruf fehlgeschlagen: %s", portal, e)
+                        code = 1
+        if lp2_nachtragen(konfig, status) < 0:
+            code = 1
+        return code
+    except KonfigFehler as e:
+        log.error("Konfiguration: %s", e)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

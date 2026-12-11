@@ -1,0 +1,179 @@
+# BillBot – Portale
+#
+# WICHTIG: Die Selektoren unten sind VORLAGEN. Die Portale ändern ihre Seiten
+# regelmäßig und ich konnte sie nicht mit einem echten Konto prüfen.
+# Pro Portal einmal mit
+#     python billbot.py --aufzeichnen <portal>
+# durchklicken; der Playwright-Recorder zeigt die passenden Selektoren an.
+# Fehlerbilder landen in protokoll/fehler_<portal>_*.png.
+#
+# Zugangsdaten NIE hier eintragen, sondern als Umgebungsvariablen bzw. in .env
+# (siehe .env.beispiel). ${NAME} wird beim Lauf ersetzt.
+
+ablage_ordner: rechnungen          # relativ zu dieser Datei oder absolut, z. B. \\server\lp2\scan\rechnungen
+profil_ordner: profile             # Browser-Profile je Portal (Cookies, "Gerät merken")
+protokoll_ordner: protokoll
+
+browser:
+  kanal: msedge                    # Windows: Edge ist da, kein Browser-Download nötig. Mac: chrome oder leer lassen
+  sprache: de-DE
+  timeout_s: 30
+
+lp2:
+  aktiv: true                      # false = nur Dateiablage
+  verbindung_env: LP2_ODBC         # Name der Umgebungsvariable mit der ODBC-Verbindung
+  sql_datei: lp2.sql
+  status: NEU
+
+# ---------------------------------------------------------------------------
+# Aufbau eines Portals
+#   start_url          Einstieg (führt bei abgelaufener Sitzung zur Anmeldung)
+#   quelle             Wert für DATEN_SCAN.QUELLE
+#   anmeldung:
+#     angemeldet_wenn      Selektor, der nur nach erfolgreicher Anmeldung sichtbar ist
+#     mensch_noetig_wenn   Selektoren für Captcha / Zwei-Faktor-Code -> Lauf hält an
+#     schritte             Anmeldeschritte (geh_zu, klick, fuelle, druecke, waehle,
+#                          warte_auf, warte_ms, warte_netz, wenn_sichtbar)
+#   zur_liste          Schritte bis zur Rechnungsliste
+#   liste:
+#     zeilen           Selektor einer Tabellenzeile = eine Rechnung
+#     rechnungsnummer  Selektor in der Zeile; nummer_muster (Regex) schneidet zu
+#     datum / datum_format
+#     downloads        je Datei: klick_in_zeile ODER (vorher: [...] + klick) ; optional: true
+#     naechste_seite   Knopf "Weiter", max_seiten
+# ---------------------------------------------------------------------------
+
+portale:
+
+  ups:
+    aktiv: true
+    quelle: UPS
+    start_url: https://billing.ups.com/
+    anmeldung:
+      angemeldet_wenn: "text=/My Invoices|Meine Rechnungen/i"
+      mensch_noetig_wenn:
+        - "iframe[src*=captcha]"
+        - "iframe[title*=reCAPTCHA]"
+        - "text=/verification code|Bestätigungscode|Sicherheitscode/i"
+      warte_s: 15
+      schritte:
+        - wenn_sichtbar:
+            selektor: "#onetrust-reject-all-handler"
+            dann: [klick: "#onetrust-reject-all-handler"]      # nur notwendige Cookies
+        - fuelle: {feld: "input#email, input[name=userID], input[type=email]", wert: "${UPS_BENUTZER}"}
+        - wenn_sichtbar:
+            selektor: "button:has-text('Continue'), button:has-text('Weiter')"
+            dann: [klick: "button:has-text('Continue'), button:has-text('Weiter')"]
+        - fuelle: {feld: "input[type=password]", wert: "${UPS_PASSWORT}"}
+        - druecke: {feld: "input[type=password]", taste: Enter}
+    zur_liste:
+      - klick: "text=/My Invoices|Meine Rechnungen/i"
+      - warte_netz: 15000
+    liste:
+      zeilen: "table tbody tr"
+      rechnungsnummer: "td:nth-child(2)"
+      nummer_muster: "([0-9A-Z]{6,})"
+      datum: "td:nth-child(1)"
+      datum_format: ["%m/%d/%Y", "%d.%m.%Y"]
+      downloads:
+        - vorher:
+            - klick_in_zeile: "button[aria-label*=Action i], button:has-text('Actions'), button:has-text('Aktionen')"
+          klick: "text=/^(Download PDF|PDF herunterladen)$/i"
+        - vorher:
+            - klick_in_zeile: "button[aria-label*=Action i], button:has-text('Actions'), button:has-text('Aktionen')"
+          klick: "text=/^(Download CSV|CSV herunterladen)/i"
+          optional: true
+      naechste_seite: "button[aria-label*=Next i], button[aria-label*=Weiter i]"
+      max_seiten: 10
+
+  dhl_express:
+    aktiv: true
+    quelle: DHL_EXPRESS
+    start_url: https://mybill.dhl.com/
+    anmeldung:
+      angemeldet_wenn: "text=/Dashboard|Rechnungen|Invoices/i"
+      mensch_noetig_wenn:
+        - "iframe[src*=captcha]"
+        - "text=/Bestätigungscode|verification code|One-Time/i"
+      schritte:
+        - wenn_sichtbar:
+            selektor: "#onetrust-reject-all-handler"
+            dann: [klick: "#onetrust-reject-all-handler"]
+        - fuelle: {feld: "input[type=email], input[name*=user i], input[name*=email i]", wert: "${DHL_EXPRESS_BENUTZER}"}
+        - fuelle: {feld: "input[type=password]", wert: "${DHL_EXPRESS_PASSWORT}"}
+        - druecke: {feld: "input[type=password]", taste: Enter}
+    zur_liste:
+      - warte_netz: 15000
+    liste:
+      zeilen: "table tbody tr"
+      rechnungsnummer: zeile                        # ganze Zeile lesen, Muster schneidet die Nummer heraus
+      nummer_muster: "([A-Z]{3}\\d{6,})"            # z. B. ZIT… = Zollrechnung
+      datum: "td:nth-child(3)"
+      datum_format: ["%d.%m.%Y", "%d/%m/%Y", "%Y-%m-%d"]
+      downloads:
+        - klick_in_zeile: "button:has-text('PDF'), a:has-text('PDF')"
+      naechste_seite: "button[aria-label*=next i], a[aria-label*=next i]"
+      max_seiten: 10
+
+  dhl_paket:
+    aktiv: true
+    quelle: DHL_PAKET
+    start_url: https://geschaeftskunden.dhl.de/
+    anmeldung:
+      angemeldet_wenn: "text=/Abmelden|Logout/i"
+      mensch_noetig_wenn:
+        - "iframe[src*=captcha]"
+        - "text=/Sicherheitscode|Bestätigungscode/i"
+      schritte:
+        - wenn_sichtbar:
+            selektor: "text=/Nur notwendige|Alle ablehnen/i"
+            dann: [klick: "text=/Nur notwendige|Alle ablehnen/i"]
+        - wenn_sichtbar:
+            selektor: "text=/^Anmelden$|^Login$/"
+            dann: [klick: "text=/^Anmelden$|^Login$/"]
+        - fuelle: {feld: "#username, input[name=username]", wert: "${DHL_PAKET_BENUTZER}"}
+        - fuelle: {feld: "input[type=password]", wert: "${DHL_PAKET_PASSWORT}"}
+        - druecke: {feld: "input[type=password]", taste: Enter}
+    zur_liste:
+      - klick: "text=/^Rechnungen$/"
+      - warte_netz: 15000
+    liste:
+      zeilen: "table tbody tr"
+      rechnungsnummer: "td:nth-child(1)"
+      nummer_muster: "(\\d{6,})"
+      datum: "td:nth-child(2)"
+      datum_format: "%d.%m.%Y"
+      downloads:
+        - klick_in_zeile: "button:has-text('PDF'), a:has-text('PDF'), [title*=PDF]"
+        - klick_in_zeile: "button:has-text('CSV'), a:has-text('CSV'), [title*=CSV]"
+          optional: true
+      naechste_seite: "button[aria-label*=nächste i], button[aria-label*=next i]"
+      max_seiten: 10
+
+  dhl_freight:
+    # Für DHL Freight gibt es die offizielle "Sales Invoice Push API"
+    # (developer.dhl.com). Auf Dauer stabiler als die Website – bei Bedarf umstellen.
+    aktiv: false
+    quelle: DHL_FREIGHT
+    start_url: https://www.dhl.com/de-de/home/frachtverkehr/kundenportal.html   # ANPASSEN: tatsächliche Portal-URL eintragen
+    anmeldung:
+      angemeldet_wenn: "text=/Abmelden|Logout|Sign out/i"
+      mensch_noetig_wenn:
+        - "iframe[src*=captcha]"
+        - "text=/verification code|Bestätigungscode/i"
+      schritte:
+        - fuelle: {feld: "input[type=email], input[name*=user i]", wert: "${DHL_FREIGHT_BENUTZER}"}
+        - fuelle: {feld: "input[type=password]", wert: "${DHL_FREIGHT_PASSWORT}"}
+        - druecke: {feld: "input[type=password]", taste: Enter}
+    zur_liste:
+      - klick: "text=/Rechnungen|Invoices/i"
+      - warte_netz: 15000
+    liste:
+      zeilen: "table tbody tr"
+      rechnungsnummer: "td:nth-child(1)"
+      datum: "td:nth-child(2)"
+      datum_format: ["%d.%m.%Y", "%Y-%m-%d"]
+      downloads:
+        - klick_in_zeile: "a:has-text('PDF'), button:has-text('PDF')"
+      naechste_seite: "button[aria-label*=next i]"
+      max_seiten: 10
