@@ -1,0 +1,54 @@
+# BillBot – Demo gegen das Test-Portal (tests/mock_portal.py, Port 8765)
+# Ohne echte Zugangsdaten, ohne LP2. Ergebnis landet in demo/rechnungen.
+
+ablage_ordner: demo/rechnungen
+profil_ordner: demo/profile
+protokoll_ordner: demo/protokoll
+browser:
+  kanal: ''
+  timeout_s: 15
+lp2:
+  aktiv: false
+  sql_datei: lp2.sql
+portale:
+  demo:
+    quelle: DEMO
+    start_url: http://127.0.0.1:8765/
+    anmeldung:
+      angemeldet_wenn: text=Abmelden
+      mensch_noetig_wenn:
+      - iframe[title*=reCAPTCHA]
+      warte_s: 3
+      schritte:
+      - wenn_sichtbar:
+          selektor: '#onetrust-reject-all-handler'
+          dann:
+          - klick: '#onetrust-reject-all-handler'
+      - fuelle:
+          feld: input#email
+          wert: tester@example.com
+      - fuelle:
+          feld: input[type=password]
+          wert: geheim
+      - warte_ms: 800
+      - druecke:
+          feld: input[type=password]
+          taste: Enter
+    zur_liste:
+    - warte_ms: 800
+    - klick: text=Meine Rechnungen
+    liste:
+      zeilen: table tbody tr
+      rechnungsnummer: td:nth-child(2)
+      nummer_muster: (INV\d+)
+      datum: td:nth-child(1)
+      datum_format: '%d.%m.%Y'
+      downloads:
+      - vorher:
+        - klick_in_zeile: button[aria-label=Aktionen]
+        - warte_ms: 400
+        klick: text=PDF herunterladen
+      - klick_in_zeile: a:has-text('CSV')
+        optional: true
+      naechste_seite: button[aria-label=Weiter]
+      seitenwechsel_ms: 1000

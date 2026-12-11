@@ -20,6 +20,14 @@ python -m playwright install chromium   (nur nötig, wenn browser.kanal leer ist
 copy beispiel.env .env           und Zugangsdaten eintragen
 ```
 
+## Ausprobieren ohne Zugangsdaten (Demo)
+
+Terminal 1: `python tests/mock_portal.py 8765` (Test-Portal, im Browser unter http://127.0.0.1:8765 ansehbar)
+Terminal 2: `python billbot.py --konfig demo.yaml --abrufen demo --sichtbar`
+
+BillBot meldet sich an, öffnet die Rechnungsliste, lädt 5 Rechnungen als PDF und CSV über zwei
+Seiten und legt sie in `demo/rechnungen/demo/<jahr>/` ab. Ein zweiter Lauf lädt nichts doppelt.
+
 ## Die Selektoren einmal je Portal prüfen
 
 Die Abläufe in `portale.yaml` sind **Vorlagen**: Ich konnte die echten Portale ohne
