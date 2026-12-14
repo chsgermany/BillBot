@@ -51,7 +51,7 @@ billbot() {
 }
 
 portal_fragen() {
-    echo "Portale: ups, dhl_express, dhl_paket, dhl_freight, fedex  (ein Konto: ups:kontoname)" >&2
+    echo "Portale: ups, dhl_express, dhl_paket, dhl_freight, fedex, dachser  (ein Konto: ups:kontoname)" >&2
     read -r -p "Portal: " p
     echo "$p"
 }

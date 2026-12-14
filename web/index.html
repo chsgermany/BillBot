@@ -12,7 +12,7 @@
   --aktion:#1D5BD6; --aktion-dunkel:#1448AE; --aktion-hell:#E3ECFB;
   --ok:#2C7A4B; --ok-hell:#E2F1E8; --warn:#A86200; --warn-hell:#FBEFD9; --fehler:#B3261E; --fehler-hell:#FBE4E2;
   --band:#22303D; --band-text:#D5DEE6;
-  --spur-ups:#6E4B2A; --spur-dhl_express:#C8232C; --spur-dhl_paket:#E9AE00; --spur-dhl_freight:#8E7A2E; --spur-fedex:#4D148C; --spur-demo:#566472;
+  --spur-ups:#6E4B2A; --spur-dhl_express:#C8232C; --spur-dhl_paket:#E9AE00; --spur-dhl_freight:#8E7A2E; --spur-fedex:#4D148C; --spur-dachser:#1C4A8C; --spur-demo:#566472;
   --schrift:"Avenir Next","Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;
   --mono:ui-monospace,"SF Mono","Cascadia Mono",Consolas,monospace;
   --r-klein:4px; --r:8px;
@@ -34,7 +34,6 @@ header{display:flex;align-items:center;gap:1.25rem;padding:1.1rem clamp(1rem,3vw
 .marke h1{margin:0;font-size:1.75rem;font-weight:700;letter-spacing:-.02em}
 .marke h1 span{font-weight:400;color:var(--stahl)}
 .marke h1 em{font-style:normal;font-weight:500;margin-left:.15em}
-.marke p{margin:0;color:var(--stahl);font-size:.95rem}
 .sprache{display:flex;border:1px solid var(--linie);border-radius:var(--r-klein);overflow:hidden}
 .sprache button{border:0;background:none;padding:.3rem .6rem;cursor:pointer;color:var(--stahl)}
 .sprache button[aria-pressed=true]{background:var(--tinte);color:#fff}
@@ -231,7 +230,6 @@ dialog .warnung{background:var(--warn-hell);color:#6B3F00;padding:.6rem .75rem;b
   <div class="marke">
     <img class="logo" src="/solvares.png" alt="Solvares" width="75" height="32">
     <h1>Bill<span>Bot</span> <em>Invoice Downloader</em></h1>
-    <p data-t="untertitel">Rechnungen von DHL, UPS und FedEx</p>
   </div>
   <button class="knopf haupt" id="alle-abrufen" type="button">
     <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10m0 0-4-4m4 4 4-4M4 16h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -329,7 +327,7 @@ dialog .warnung{background:var(--warn-hell);color:#6B3F00;padding:.6rem .75rem;b
 "use strict";
 const T = {
   de: {
-    untertitel:"Rechnungen von DHL, UPS und FedEx", alle_abrufen:"Alle Portale abrufen", portale:"Portale",
+    alle_abrufen:"Alle Portale abrufen", portale:"Portale",
     demo_hinweis:"Demo mit dem eingebauten Test-Portal. Es werden keine echten Rechnungen geladen und nichts an LP2 übergeben.",
     lp2_nachholen:"An LP2 übergeben", rechnungen:"Rechnungen", suche_label:"Suche", suche:"Rechnungsnummer oder Dateiname",
     portal:"Portal", alle_portale:"Alle Portale", nur_offen:"Nur nicht an LP2 übergeben", sp_nummer:"Rechnung",
@@ -378,7 +376,7 @@ const T = {
     a_gespeichert:p=>`Adresse von ${p} gespeichert`, a_zurueck:p=>`Adresse von ${p} auf Vorgabe zurückgesetzt`
   },
   en: {
-    untertitel:"Invoices from DHL, UPS and FedEx", alle_abrufen:"Fetch all portals", portale:"Portals",
+    alle_abrufen:"Fetch all portals", portale:"Portals",
     demo_hinweis:"Demo with the built-in test portal. No real invoices are fetched and nothing is sent to LP2.",
     lp2_nachholen:"Send to LP2", rechnungen:"Invoices", suche_label:"Search", suche:"Invoice number or file name",
     portal:"Portal", alle_portale:"All portals", nur_offen:"Only not yet sent to LP2", sp_nummer:"Invoice",

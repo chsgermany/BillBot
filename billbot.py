@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""BillBot – Rechnungsabruf DHL / UPS / FedEx per Browser-Automatisierung (Playwright).
+"""BillBot – Rechnungsabruf DHL / UPS / FedEx / DACHSER per Browser-Automatisierung (Playwright).
 
 Lädt Rechnungen aus den Kundenportalen (UPS Billing Center, DHL Express MyBill,
-DHL Paket Geschäftskundenportal, DHL Freight, FedEx Billing Online), je Kundenkonto
+DHL Paket Geschäftskundenportal, DHL Freight, FedEx Billing Online, DACHSER eLogistics), je Kundenkonto
 in dessen Ablageordner, und trägt sie in die LP2-Tabelle DATEN_SCAN ein.
 
 Aufrufe:
@@ -608,7 +608,7 @@ def lade_env_datei(datei: Path):
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="BillBot: Rechnungen aus DHL-, UPS- und FedEx-Portalen abholen")
+    ap = argparse.ArgumentParser(description="BillBot: Rechnungen aus DHL-, UPS-, FedEx- und DACHSER-Portalen abholen")
     g = ap.add_mutually_exclusive_group()
     hilfe = "PORTAL, PORTAL:KONTO oder 'alle'"
     g.add_argument("--abrufen", metavar="ZIEL", help=f"{hilfe} – alle aktiven Konten des Portals")

@@ -44,6 +44,7 @@ NAMEN = {
     "dhl_paket": "DHL Paket",
     "dhl_freight": "DHL Freight",
     "fedex": "FedEx",
+    "dachser": "DACHSER",
     "demo": "Test-Portal",
 }
 AKTIONEN = {"abrufen", "anmelden", "manuell", "aufzeichnen", "nachholen"}

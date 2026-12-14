@@ -1,6 +1,6 @@
 # BillBot Invoice Downloader
 
-Rechnungsabruf DHL / UPS / FedEx.
+Rechnungsabruf DHL / UPS / FedEx / DACHSER.
 
 Holt Rechnungen per Browser-Automatisierung (Playwright) aus den Kundenportalen,
 legt sie im Ablageordner ab und trägt sie in die LP2-Tabelle `DATEN_SCAN` ein.
@@ -12,6 +12,7 @@ legt sie im Ablageordner ab und trägt sie in die LP2-Tabelle `DATEN_SCAN` ein.
 | DHL Paket Geschäftskundenportal | `dhl_paket` | ja |
 | DHL Freight | `dhl_freight` | nein (URL fehlt; offizielle Sales Invoice Push API ist die bessere Wahl) |
 | FedEx Billing Online | `fedex` | ja |
+| DACHSER eLogistics (Downloadcenter) | `dachser` | ja; offizielle Alternative: eInvoice per EDI oder PDF per E-Mail über die Niederlassung |
 
 ## Web-Oberfläche
 

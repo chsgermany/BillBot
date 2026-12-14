@@ -219,3 +219,43 @@ portale:
           optional: true
       naechste_seite: "a[title*=Next i], button[aria-label*=Next i]"
       max_seiten: 10
+
+  dachser:
+    # DACHSER eLogistics, Downloadcenter mit Abrechnungsdaten. Offizielle Alternative:
+    # eInvoice per EDI (ASCII, EDIFACT INVOIC, CSV, XML) oder PDF per E-Mail über die Niederlassung.
+    aktiv: true
+    quelle: DACHSER
+    start_url: https://elogistics.dachser.com/
+    gesperrt_wenn:                   # Bot-Erkennung: Lauf hält an, wird nicht umgangen
+      - "text=/Access Denied|not allowed/i"
+    anmeldung:
+      angemeldet_wenn: "text=/Abmelden|Logout|Log out/i"
+      mensch_noetig_wenn:
+        - "iframe[src*=captcha]"
+        - "text=/Bestätigungscode|verification code|Sicherheitscode/i"
+      schritte:
+        - wenn_sichtbar:
+            selektor: "#onetrust-reject-all-handler"
+            dann: [klick: "#onetrust-reject-all-handler"]
+        - fuelle: {feld: "#username, input[name=username], input[type=email]", wert: "${BENUTZER}"}
+        - fuelle: {feld: "#password, input[type=password]", wert: "${PASSWORT}"}
+        - druecke: {feld: "#password, input[type=password]", taste: Enter}
+    zur_liste:
+      - klick: "text=/^(Downloadcenter|Download center|Download-Center)$/i"
+      - warte_netz: 15000
+      - wenn_sichtbar:
+          selektor: "text=/^(Rechnungen|Abrechnung|Invoices|Invoicing)$/i"
+          dann: [klick: "text=/^(Rechnungen|Abrechnung|Invoices|Invoicing)$/i"]
+      - warte_netz: 15000
+    liste:
+      zeilen: "table tbody tr"
+      rechnungsnummer: zeile
+      nummer_muster: "\\b(\\d{8,12})\\b"
+      datum: "td:nth-child(2)"
+      datum_format: ["%d.%m.%Y", "%Y-%m-%d"]
+      downloads:
+        - klick_in_zeile: "a:has-text('PDF'), button:has-text('PDF'), [title*=PDF i]"
+        - klick_in_zeile: "a:has-text('CSV'), a:has-text('XML'), [title*=CSV i]"
+          optional: true
+      naechste_seite: "button[aria-label*=next i], button[aria-label*=nächste i], a[title*=Next i]"
+      max_seiten: 10
