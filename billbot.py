@@ -558,6 +558,21 @@ META_FELDER = ("extern_id", "kunde", "kunde_id", "kunde_ustid", "lieferant", "li
                "rechnungsdatum", "betrag", "waehrung", "art")
 
 
+def lp2_hinweis(fehler: Exception) -> str:
+    """Kurzer Hinweis, wie sich typische ODBC-Fehler beheben lassen."""
+    text = str(fehler)
+    if "libodbc" in text or "unixodbc" in text.lower():
+        return ("Auf diesem Mac fehlt unixODBC: im Terminal „brew install unixodbc“, für SQL Server zusätzlich "
+                "„brew tap microsoft/mssql-release && brew install msodbcsql18“. Wird LP2 von diesem Rechner nicht "
+                "erreicht, in portale.yaml „lp2: aktiv: false“ setzen.")
+    if "IM002" in text or "Data source name not found" in text or "Can't open lib" in text:
+        return ("Der ODBC-Treiber aus LP2_ODBC ist nicht installiert oder falsch geschrieben "
+                "(SQL Server: „ODBC Driver 18 for SQL Server“).")
+    if not os.environ.get("LP2_ODBC"):
+        return "LP2_ODBC ist nicht gesetzt (Verbindungszeichenfolge in .env)."
+    return ""
+
+
 def lp2_nachtragen(konfig: dict, status: Status) -> int:
     lk = konfig.get("lp2") or {}
     if not lk.get("aktiv"):
@@ -568,7 +583,11 @@ def lp2_nachtragen(konfig: dict, status: Status) -> int:
     try:
         db = Lp2(lk["sql_datei"], os.environ.get(lk.get("verbindung_env", "LP2_ODBC")))
     except Exception as e:
-        log.error("LP2: keine Verbindung (%s) – %d Einträge bleiben offen", e, len(offen))
+        hinweis = lp2_hinweis(e)
+        log.error("LP2: keine Verbindung – %d Einträge bleiben offen und werden beim nächsten Lauf nachgetragen. %s",
+                  len(offen), hinweis or f"({e})")
+        if hinweis:
+            log.debug("LP2: %s", e)
         return -1
     fehler = 0
     try:

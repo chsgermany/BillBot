@@ -230,9 +230,7 @@ sie sofort ab. Im Terminal: `billbot --testrechnung b2brouter --datei beispiele/
 - Beispiele (erfundene Daten): `beispiele/testrechnung-xrechnung.xml`, `beispiele/testrechnung-zugferd.pdf`.
 - Hochgeladene Dateien bleiben zur Nachverfolgung in `rechnungen/_testrechnungen/`.
 
-**Noch offen:** Die Feldnamen der API-Antworten sind nicht vollständig dokumentiert. BillBot liest sie
-tolerant (z. B. `date` oder `issue_date`, Lieferant aus `contact` notfalls per Einzelabruf), sie sollten aber einmal mit einem
-`test_`-Schlüssel gegengeprüft werden.
+**Geprüft:** Abruf aus der echten B2Brouter-Sandbox klappt (Account, Rechnungsnummer, Lieferant, Originaldatei; 15.12.2026).
 
 ## Ablage und LP2
 
@@ -245,6 +243,8 @@ tolerant (z. B. `date` oder `issue_date`, Lieferant aus `contact` notfalls per E
   **Spaltennamen sind angenommen** (`QUELLE, REFERENZ, DATEINAME, PFAD, PRUEFSUMME,
   DATEITYP, ERSTELLT, STATUS`) und müssen mit LP2SQL.tds.xml abgeglichen werden.
   Unter Oracle `ERSTELLT` ggf. mit `TO_DATE(:erstellt, 'YYYY-MM-DD HH24:MI:SS')`.
+- Auf dem Mac braucht pyodbc die Bibliothek unixODBC (`brew install unixodbc`, für SQL Server zusätzlich
+  `brew tap microsoft/mssql-release && brew install msodbcsql18`). Fehlt sie, nennt BillBot genau das.
 - Ist LP2 nicht erreichbar, bleiben die Dateien liegen und der nächste Lauf
   (oder `--nachholen`) trägt sie nach.
 

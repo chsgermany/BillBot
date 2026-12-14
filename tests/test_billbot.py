@@ -201,3 +201,12 @@ def test_echte_portalvorlagen_sind_gueltig():
 
 def test_sicherer_dateiname():
     assert sicherer_name('ZIT/06:67*238?') == "ZIT_06_67_238"
+
+
+def test_lp2_hinweis_bei_fehlendem_unixodbc(monkeypatch):
+    import billbot
+    fehler = OSError("dlopen(pyodbc.so): Library not loaded: /opt/homebrew/opt/unixodbc/lib/libodbc.2.dylib")
+    assert "brew install unixodbc" in billbot.lp2_hinweis(fehler)
+    monkeypatch.setenv("LP2_ODBC", "Driver={X};")
+    assert "ODBC-Treiber" in billbot.lp2_hinweis(Exception("[IM002] Data source name not found"))
+    assert billbot.lp2_hinweis(Exception("Timeout")) == ""
