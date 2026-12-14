@@ -1,10 +1,10 @@
 #!/bin/bash
 # BillBot – Start für macOS
 #
-# Doppelklick im Finder öffnet das Menü im Terminal.
-# Mit Argumenten läuft BillBot direkt ohne Menü, z. B. für cron/launchd:
+# Doppelklick im Finder öffnet die Web-Oberfläche im Browser.
+# Mit Argumenten läuft BillBot direkt, z. B. für cron/launchd:
 #   ./start-mac.command --abrufen alle
-#   ./start-mac.command web            Web-Oberfläche (so startet sie "BillBot.command")
+#   ./start-mac.command demo           Web-Oberfläche mit eingebautem Test-Portal
 #
 # Beim ersten Start (und wenn sich requirements.txt ändert) wird die
 # Python-Umgebung in ~/.billbot-venv eingerichtet – bewusst außerhalb von OneDrive.
@@ -37,65 +37,16 @@ einrichten() {
     fi
 }
 
-billbot() {
-    "$PY" billbot.py "$@"
-    local code=$?
-    case $code in
-        0) echo "-> fertig" ;;
-        1) echo "-> Fehler bei mindestens einem Portal oder LP2 (siehe protokoll/)" ;;
-        2) echo "-> Aufruf oder Konfiguration falsch" ;;
-        3) echo "-> Anmeldung von Hand nötig: Menüpunkt 5" ;;
-        4) echo "-> Portal lehnt den automatischen Zugriff ab: Menüpunkt 4 (selbst herunterladen)" ;;
-    esac
-    return $code
-}
-
-portal_fragen() {
-    echo "Portale: ups, dhl_express, dhl_paket, dhl_freight, fedex, dachser  (ein Konto: ups:kontoname)" >&2
-    read -r -p "Portal: " p
-    echo "$p"
-}
-
 einrichten || { read -r -p "Einrichtung fehlgeschlagen. Enter zum Schließen."; exit 2; }
 
-# Direktaufruf (Aufgabenplanung): kein Menü
-if [ "${1:-}" = "web" ]; then
-    shift
-    echo "BillBot-Oberfläche läuft. Zum Beenden dieses Fenster schließen (oder Ctrl+C)."
-    exec "$PY" billbot_web.py "$@"
-fi
-if [ $# -gt 0 ]; then
-    "$PY" billbot.py "$@"
-    exit $?
-fi
-
-while true; do
-    echo
-    echo "=============== BillBot ==============="
-    echo " W  Web-Oberfläche öffnen"
-    echo " 1  Demo ansehen (Web-Oberfläche mit Test-Portal)"
-    echo " 2  Alle Portale abrufen"
-    echo " 3  Ein Portal abrufen (Browser sichtbar)"
-    echo " 4  Manuell: selbst klicken, Downloads ablegen"
-    echo " 5  Anmelden (Captcha / Zwei-Faktor)"
-    echo " 6  Klickpfade aufzeichnen (Recorder)"
-    echo " 7  Offene LP2-Einträge nachholen"
-    echo " 8  Ordner mit Rechnungen öffnen"
-    echo " 9  Tests ausführen"
-    echo " 0  Ende"
-    read -r -p "Auswahl: " w
-    case "$w" in
-        w|W) echo "Zum Beenden Ctrl+C."; "$PY" billbot_web.py ;;
-        1) echo "Zum Beenden Ctrl+C."; "$PY" billbot_web.py --demo ;;
-        2) billbot --abrufen alle ;;
-        3) p="$(portal_fragen)"; billbot --abrufen "$p" --sichtbar ;;
-        4) p="$(portal_fragen)"; billbot --manuell "$p" ;;
-        5) p="$(portal_fragen)"; billbot --anmelden "$p" ;;
-        6) p="$(portal_fragen)"; billbot --aufzeichnen "$p" ;;
-        7) billbot --nachholen ;;
-        8) mkdir -p rechnungen && open rechnungen ;;
-        9) "$PY" -m pytest -q tests ;;
-        0|"") exit 0 ;;
-        *) echo "Bitte 0–9 eingeben." ;;
-    esac
-done
+case "${1:-}" in
+    ""|web)
+        echo "BillBot-Oberfläche läuft. Zum Beenden dieses Fenster schließen (oder Ctrl+C)."
+        exec "$PY" billbot_web.py ;;
+    demo)
+        echo "BillBot-Demo läuft. Zum Beenden dieses Fenster schließen (oder Ctrl+C)."
+        exec "$PY" billbot_web.py --demo ;;
+    *)
+        # Direktaufruf (cron/launchd)
+        exec "$PY" billbot.py "$@" ;;
+esac

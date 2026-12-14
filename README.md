@@ -29,7 +29,7 @@ der Server; Schließen beendet BillBot.
   „nicht an LP2 übergeben“, Öffnen der PDF/CSV direkt im Browser.
 - **Deutsch/Englisch** umschaltbar, läuft ohne Internetzugriff (keine fremden Schriften
   oder Skripte), nur auf diesem Rechner erreichbar (127.0.0.1).
-- **Demo:** `start-…` → Menüpunkt 1, oder `python billbot_web.py --demo`.
+- **Demo:** `start-windows.bat demo` bzw. `./start-mac.command demo`, oder `python billbot_web.py --demo`.
 
 Änderungen an `portale.yaml` (z. B. ein neues Portal nach einem Update) und
 `portale.lokal.yaml` übernimmt die Oberfläche ohne Neustart; ist die Datei fehlerhaft, bleibt
@@ -96,20 +96,8 @@ Voraussetzung ist nur Python 3.11 oder neuer (Windows: python.org, beim Setup
 | Browser | Chrome, sonst Edge, sonst Chromium | Chrome, sonst Chromium |
 
 Beim ersten Start richtet das Skript alles selbst ein (Pakete, Chromium ca. 150 MB)
-und zeigt dann ein Menü:
-
-```
- W  Web-Oberfläche öffnen
- 1  Demo ansehen (Web-Oberfläche mit Test-Portal)
- 2  Alle Portale abrufen
- 3  Ein Portal abrufen (Browser sichtbar)
- 4  Manuell: selbst klicken, Downloads ablegen
- 5  Anmelden (Captcha / Zwei-Faktor)
- 6  Klickpfade aufzeichnen (Recorder)
- 7  Offene LP2-Einträge nachholen
- 8  Ordner mit Rechnungen öffnen
- 9  Tests ausführen
-```
+und öffnet dann die Web-Oberfläche. Alles Weitere (Abrufen, Anmelden, selbst herunterladen,
+Klickpfade aufzeichnen, Konten) läuft dort. `BillBot.bat` bzw. `BillBot.command` tun dasselbe.
 
 Die Python-Umgebung liegt bewusst außerhalb von OneDrive. Ändert sich
 `requirements.txt`, installiert das Skript beim nächsten Start nach.
@@ -123,14 +111,14 @@ einmal neu anmelden.
 **Mac:** Blockiert macOS den ersten Doppelklick („nicht verifizierter Entwickler“),
 einmal Rechtsklick → Öffnen. Fehlt das Ausführungsrecht: `chmod +x start-mac.command`.
 
-**Automatisch (ohne Menü):** Mit Argumenten laufen die Skripte direkt durch.
+**Automatisch (ohne Oberfläche):** Mit Argumenten laufen die Skripte direkt durch.
 - Windows-Aufgabenplanung: Programm `start-windows.bat`, Argumente `--abrufen alle`,
   „Starten in“ = BillBot-Ordner, z. B. täglich 06:30.
 - Mac (crontab -e): `30 6 * * 1-5 "$HOME/Library/CloudStorage/OneDrive-Persönlich/TC/Entwicklung/BillBot/start-mac.command" --abrufen alle`
 
 ## Ausprobieren ohne Zugangsdaten (Demo)
 
-Menüpunkt 1 oder `python billbot.py --demo --sichtbar`: BillBot startet ein
+`python billbot.py --demo --sichtbar`: BillBot startet ein
 eingebautes Test-Portal, meldet sich an, lädt 5 Rechnungen als PDF und CSV über zwei
 Seiten und legt sie in `demo/rechnungen/demo/<jahr>/` ab. Ein zweiter Lauf lädt nichts doppelt.
 

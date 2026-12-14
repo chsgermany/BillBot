@@ -1,10 +1,10 @@
 @echo off
 rem BillBot - Start fuer Windows
 rem
-rem Doppelklick oeffnet das Menue.
-rem Mit Argumenten laeuft BillBot direkt ohne Menue, z. B. in der Aufgabenplanung:
+rem Doppelklick oeffnet die Web-Oberflaeche im Browser.
+rem Mit Argumenten laeuft BillBot direkt, z. B. in der Aufgabenplanung:
 rem   start-windows.bat --abrufen alle
-rem   start-windows.bat web            Web-Oberflaeche (so startet sie "BillBot.bat")
+rem   start-windows.bat demo           Web-Oberflaeche mit eingebautem Test-Portal
 rem
 rem Beim ersten Start (und wenn sich requirements.txt aendert) wird die
 rem Python-Umgebung in %LOCALAPPDATA%\billbot-venv eingerichtet - ausserhalb von OneDrive.
@@ -22,76 +22,26 @@ if errorlevel 1 (
     exit /b 2
 )
 
-if /i "%~1"=="web" (
-    echo BillBot-Oberflaeche laeuft. Zum Beenden dieses Fenster schliessen.
-    "%PY%" billbot_web.py %2 %3 %4 %5
-    exit /b !errorlevel!
-)
-
-rem Direktaufruf (Aufgabenplanung): kein Menue
-if not "%~1"=="" (
-    "%PY%" billbot.py %*
-    exit /b !errorlevel!
-)
-
-:menue
-echo.
-echo =============== BillBot ===============
-echo  W  Web-Oberflaeche oeffnen
-echo  1  Demo ansehen (Web-Oberflaeche mit Test-Portal)
-echo  2  Alle Portale abrufen
-echo  3  Ein Portal abrufen (Browser sichtbar)
-echo  4  Manuell: selbst klicken, Downloads ablegen
-echo  5  Anmelden (Captcha / Zwei-Faktor)
-echo  6  Klickpfade aufzeichnen (Recorder)
-echo  7  Offene LP2-Eintraege nachholen
-echo  8  Ordner mit Rechnungen oeffnen
-echo  9  Tests ausfuehren
-echo  0  Ende
-set "W="
-set /p "W=Auswahl: "
-if "%W%"=="" exit /b 0
-if "%W%"=="0" exit /b 0
-if /i "%W%"=="W" (
-    echo Zum Beenden Strg+C.
-    "%PY%" billbot_web.py
-    goto menue
-)
-if "%W%"=="1" (
-    echo Zum Beenden Strg+C.
+if /i "%~1"=="demo" (
+    echo BillBot-Demo laeuft. Zum Beenden dieses Fenster schliessen.
     "%PY%" billbot_web.py --demo
-    goto menue
+    exit /b !errorlevel!
 )
-if "%W%"=="2" ( call :billbot --abrufen alle & goto menue )
-if "%W%"=="3" ( call :portal & call :billbot --abrufen !P! --sichtbar & goto menue )
-if "%W%"=="4" ( call :portal & call :billbot --manuell !P! & goto menue )
-if "%W%"=="5" ( call :portal & call :billbot --anmelden !P! & goto menue )
-if "%W%"=="6" ( call :portal & call :billbot --aufzeichnen !P! & goto menue )
-if "%W%"=="7" ( call :billbot --nachholen & goto menue )
-if "%W%"=="8" (
-    if not exist rechnungen mkdir rechnungen
-    start "" explorer rechnungen
-    goto menue
-)
-if "%W%"=="9" ( "%PY%" -m pytest -q tests & goto menue )
-echo Bitte 0-9 eingeben.
-goto menue
+if /i "%~1"=="web" goto oberflaeche
+if "%~1"=="" goto oberflaeche
+goto direkt
 
-:portal
-echo Portale: ups, dhl_express, dhl_paket, dhl_freight, fedex, dachser  (ein Konto: ups:kontoname)
-set "P="
-set /p "P=Portal: "
-exit /b 0
+:oberflaeche
+echo BillBot-Oberflaeche laeuft. Zum Beenden dieses Fenster schliessen.
+"%PY%" billbot_web.py
+set "RC=!errorlevel!"
+if not "!RC!"=="0" pause
+exit /b !RC!
 
-:billbot
+:direkt
+rem Direktaufruf (Aufgabenplanung)
 "%PY%" billbot.py %*
-set "RC=%errorlevel%"
-if "%RC%"=="0" echo -^> fertig
-if "%RC%"=="1" echo -^> Fehler bei mindestens einem Portal oder LP2 (siehe protokoll\)
-if "%RC%"=="2" echo -^> Aufruf oder Konfiguration falsch
-if "%RC%"=="3" echo -^> Anmeldung von Hand noetig: Menuepunkt 5
-if "%RC%"=="4" echo -^> Portal lehnt den automatischen Zugriff ab: Menuepunkt 4 (selbst herunterladen)
-exit /b %RC%
+exit /b !errorlevel!
 
 :einrichten
 set "PYBASIS="
