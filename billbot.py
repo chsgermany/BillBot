@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""BillBot – Rechnungsabruf DHL / UPS per Browser-Automatisierung (Playwright).
+"""BillBot – Rechnungsabruf DHL / UPS / FedEx per Browser-Automatisierung (Playwright).
 
 Lädt Rechnungen aus den Kundenportalen (UPS Billing Center, DHL Express MyBill,
-DHL Paket Geschäftskundenportal, DHL Freight), legt sie im Ablageordner ab und
-trägt sie in die LP2-Tabelle DATEN_SCAN ein.
+DHL Paket Geschäftskundenportal, DHL Freight, FedEx Billing Online), je Kundenkonto
+in dessen Ablageordner, und trägt sie in die LP2-Tabelle DATEN_SCAN ein.
 
 Aufrufe:
   python billbot.py --abrufen alle            alle aktiven Portale abholen
-  python billbot.py --abrufen ups --sichtbar  mit sichtbarem Browser
+  python billbot.py --abrufen ups --sichtbar  alle UPS-Konten, Browser sichtbar
+  python billbot.py --abrufen ups:werk2       nur das Konto werk2
+  python billbot.py --konten                  Portale, Konten und Ordner auflisten
   python billbot.py --anmelden dhl_express    einmal von Hand anmelden (MFA)
   python billbot.py --manuell ups             selbst klicken, Downloads werden abgelegt
   python billbot.py --aufzeichnen ups         Playwright-Recorder zum Finden der Selektoren
@@ -19,6 +21,7 @@ Rückgabecodes: 0 = ok, 1 = Fehler bei mindestens einem Portal,
 from __future__ import annotations
 
 import argparse
+from dataclasses import dataclass
 import logging
 import os
 import re
@@ -33,6 +36,7 @@ import yaml
 from playwright.sync_api import Error as PwError
 from playwright.sync_api import Page, TimeoutError as PwTimeout, sync_playwright
 
+import konten
 import zugang
 from ablage import Ablage, Status
 from lp2 import Lp2
@@ -58,6 +62,8 @@ def lade_konfig(datei: Path) -> dict:
     for schluessel, vorgabe in (("ablage_ordner", "rechnungen"), ("profil_ordner", "profile"),
                                 ("protokoll_ordner", "protokoll")):
         k[schluessel] = (basis / os.path.expandvars(k.get(schluessel, vorgabe))).resolve()
+    k["konfig_ordner"] = basis
+    k["konten_datei"] = (basis / os.path.expandvars(k.get("konten_datei", "konten.yaml"))).resolve()
     lp2 = k.setdefault("lp2", {})
     lp2["sql_datei"] = (basis / lp2.get("sql_datei", "lp2.sql")).resolve()
     if not k.get("portale"):
@@ -68,15 +74,37 @@ def lade_konfig(datei: Path) -> dict:
 _VAR = re.compile(r"\$\{([A-Za-z0-9_]+)\}")
 
 
+@dataclass
+class Ziel:
+    """Ein Kundenkonto eines Portals: wohin abgelegt wird, welches Browserprofil gilt."""
+    portal: str
+    konto: dict
+    ordner: Path
+    profil: Path
+
+    @property
+    def konto_id(self) -> str:
+        return self.konto["id"]
+
+    @property
+    def kennung(self) -> str:
+        return self.portal if self.konto_id == konten.STANDARD else f"{self.portal}:{self.konto_id}"
+
+
+_AKTUELL: Ziel | None = None   # Konto, dessen Zugangsdaten ${...} gerade liefert
+
+
 def ersetze_variablen(text):
     if not isinstance(text, str):
         return text
 
     def ers(m):
-        wert = zugang.holen(m.group(1))
+        z = _AKTUELL
+        wert = zugang.holen(m.group(1), z.portal if z else None, z.konto_id if z else None)
         if not wert:
-            raise KonfigFehler(f"{m.group(1)} fehlt – in der Oberfläche unter „Zugangsdaten“ hinterlegen "
-                               f"(oder: python billbot.py --zugang <portal>)")
+            wo = f"Konto „{z.konto['name']}“ von {z.portal}" if z else "dieses Portal"
+            raise KonfigFehler(f"{m.group(1)} fehlt für {wo} – in der Oberfläche beim Konto hinterlegen "
+                               f"(oder: python billbot.py --zugang {z.kennung if z else '<portal>'})")
         return wert
 
     return _VAR.sub(ers, text)
@@ -84,8 +112,7 @@ def ersetze_variablen(text):
 
 # --------------------------------------------------------------------------- Browser
 
-def starte_kontext(pw, konfig: dict, portal: str, sichtbar: bool):
-    profil = konfig["profil_ordner"] / portal
+def starte_kontext(pw, konfig: dict, profil: Path, sichtbar: bool):
     profil.mkdir(parents=True, exist_ok=True)
     b = konfig.get("browser") or {}
     optionen = dict(
@@ -237,11 +264,11 @@ def parse_datum(text: str, formate) -> datetime | None:
     return None
 
 
-def speichere_download(download, ablage: Ablage, portal: str, rechnungsnr: str, datum) -> Path | None:
+def speichere_download(download, ablage: Ablage, z: Ziel, rechnungsnr: str, datum) -> Path | None:
     vorschlag = download.suggested_filename or "rechnung.pdf"
     tmp = Path(tempfile.mkdtemp(prefix="ra_")) / vorschlag
     download.save_as(str(tmp))
-    ziel = ablage.uebernehmen(portal, rechnungsnr, tmp, vorschlag, datum)
+    ziel = ablage.uebernehmen(z.portal, z.konto_id, z.ordner, rechnungsnr, tmp, vorschlag, datum)
     try:
         tmp.parent.rmdir()
     except OSError:
@@ -249,7 +276,8 @@ def speichere_download(download, ablage: Ablage, portal: str, rechnungsnr: str, 
     return ziel
 
 
-def lade_liste(page: Page, pk: dict, portal: str, ablage: Ablage, seit: datetime | None) -> int:
+def lade_liste(page: Page, pk: dict, z: Ziel, ablage: Ablage, seit: datetime | None) -> int:
+    portal = z.kennung
     liste = pk.get("liste") or {}
     if not liste.get("zeilen") or not liste.get("downloads"):
         raise KonfigFehler(f"{portal}: liste.zeilen und liste.downloads sind Pflicht")
@@ -278,7 +306,7 @@ def lade_liste(page: Page, pk: dict, portal: str, ablage: Ablage, seit: datetime
             if seit and datum and datum < seit:
                 aelter_gefunden = True
                 continue
-            if ablage.status.hat_rechnung(portal, nr):
+            if ablage.status.hat_rechnung(z.portal, z.konto_id, nr):
                 continue
             for dl in liste["downloads"]:
                 try:
@@ -288,7 +316,7 @@ def lade_liste(page: Page, pk: dict, portal: str, ablage: Ablage, seit: datetime
                             zeile.locator(dl["klick_in_zeile"]).first.click()
                         else:
                             page.locator(dl["klick"]).first.click()
-                    ziel = speichere_download(info.value, ablage, portal, nr, datum)
+                    ziel = speichere_download(info.value, ablage, z, nr, datum)
                     if ziel:
                         neu += 1
                         log.info("%s: %s -> %s", portal, nr, ziel)
@@ -313,37 +341,43 @@ def lade_liste(page: Page, pk: dict, portal: str, ablage: Ablage, seit: datetime
 def bildschirmfoto(page, konfig, portal):
     try:
         konfig["protokoll_ordner"].mkdir(parents=True, exist_ok=True)
-        pfad = konfig["protokoll_ordner"] / f"fehler_{portal}_{datetime.now():%Y%m%d_%H%M%S}.png"
+        pfad = konfig["protokoll_ordner"] / f"fehler_{portal.replace(':', '_')}_{datetime.now():%Y%m%d_%H%M%S}.png"
         page.screenshot(path=str(pfad), full_page=True)
         log.error("%s: Bildschirmfoto %s", portal, pfad)
     except Exception:
         pass
 
 
-def abrufen(pw, konfig: dict, portal: str, ablage: Ablage, sichtbar: bool, seit) -> int:
-    pk = konfig["portale"][portal]
-    kontext = starte_kontext(pw, konfig, portal, sichtbar)
+def abrufen(pw, konfig: dict, z: Ziel, ablage: Ablage, sichtbar: bool, seit) -> int:
+    global _AKTUELL
+    pk = konfig["portale"][z.portal]
+    _AKTUELL = z
+    # Fehlende Zugangsdaten vor dem Browserstart melden
+    for name in zugang.variablen(pk):
+        ersetze_variablen("${" + name + "}")
+    kontext = starte_kontext(pw, konfig, z.profil, sichtbar)
     page = kontext.pages[0] if kontext.pages else kontext.new_page()
     try:
         page.goto(ersetze_variablen(pk["start_url"]), wait_until="domcontentloaded")
-        anmelden(page, pk, portal, sichtbar)
+        anmelden(page, pk, z.kennung, sichtbar)
         fuehre_schritte(page, pk.get("zur_liste"))
-        return lade_liste(page, pk, portal, ablage, seit)
-    except (KonfigFehler, AnmeldungNoetig):
-        bildschirmfoto(page, konfig, portal)
-        raise
+        return lade_liste(page, pk, z, ablage, seit)
     except Exception:
-        bildschirmfoto(page, konfig, portal)
+        bildschirmfoto(page, konfig, z.kennung)
         raise
     finally:
+        _AKTUELL = None
         kontext.close()
 
 
-def manuell(pw, konfig: dict, portal: str, ablage: Ablage) -> int:
+def manuell(pw, konfig: dict, z: Ziel, ablage: Ablage) -> int:
     """Sichtbarer Browser mit gespeicherter Sitzung. Jede Datei, die der Benutzer
     herunterlädt, wird abgelegt. Ende: Browserfenster schließen."""
-    pk = konfig["portale"][portal]
-    kontext = starte_kontext(pw, konfig, portal, sichtbar=True)
+    global _AKTUELL
+    portal = z.kennung
+    pk = konfig["portale"][z.portal]
+    _AKTUELL = z
+    kontext = starte_kontext(pw, konfig, z.profil, sichtbar=True)
     warteschlange = []
 
     def beobachte(p):
@@ -366,7 +400,7 @@ def manuell(pw, konfig: dict, portal: str, ablage: Ablage) -> int:
             m = muster.search(stamm)
             nr = (m.group(1) if m and m.groups() else (m.group(0) if m else stamm)) or stamm
             try:
-                ziel = speichere_download(d, ablage, portal, nr, None)
+                ziel = speichere_download(d, ablage, z, nr, None)
                 if ziel:
                     neu += 1
                     log.info("%s: abgelegt %s", portal, ziel)
@@ -403,10 +437,12 @@ def lp2_nachtragen(konfig: dict, status: Status) -> int:
         return -1
     fehler = 0
     try:
-        for portal, nr, datei, pruef in offen:
+        for portal, konto_id, nr, datei, pruef in offen:
             pfad = Path(datei)
             quelle = (konfig["portale"].get(portal) or {}).get("quelle", portal.upper())
+            k = konten.finden(konfig, portal, konto_id) if portal in konfig["portale"] else None
             werte = dict(quelle=quelle, referenz=nr, dateiname=pfad.name, pfad=str(pfad),
+                         konto=konto_id, konto_name=(k or {}).get("name", konto_id),
                          pruefsumme=pruef, dateityp=pfad.suffix.lstrip(".").upper(),
                          erstellt=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                          status=lk.get("status", "NEU"))
@@ -438,37 +474,65 @@ def richte_protokoll_ein(ordner: Path, ausfuehrlich: bool):
         log.addHandler(h)
 
 
-def zugang_eingeben(konfig: dict, portal: str) -> int:
+def zugang_eingeben(konfig: dict, z: Ziel) -> int:
     import getpass
 
     ort = zugang.tresor_name()
     if not ort:
         log.error("Kein Passwortspeicher verfügbar – Zugangsdaten bitte in .env eintragen")
         return 2
-    namen = zugang.variablen(konfig["portale"][portal])
+    namen = zugang.variablen(konfig["portale"][z.portal])
     if not namen:
-        print(f"{portal} braucht keine Zugangsdaten.")
+        print(f"{z.portal} braucht keine Zugangsdaten.")
         return 0
-    print(f"Zugangsdaten für {portal} – gespeichert in: {ort}. Leer lassen = unverändert.")
+    if z.konto.get("virtuell"):
+        konten.speichern(konfig, z.portal, konten.STANDARD, z.konto["name"], None)
+    print(f"Zugangsdaten für {z.portal}, Konto „{z.konto['name']}“ – gespeichert in: {ort}. "
+          "Leer lassen = unverändert.")
     for name in namen:
         if zugang.ist_passwort(name):
             wert = getpass.getpass(f"{name}: ")
         else:
-            alt = zugang.holen(name) or ""
+            alt = zugang.holen(name, z.portal, z.konto_id) or ""
             wert = input(f"{name} [{alt}]: ").strip()
         if wert:
-            zugang.speichern(name, wert)
+            zugang.speichern(name, wert, z.portal, z.konto_id)
     print("Gespeichert.")
     return 0
 
 
+def ziel_fuer(konfig: dict, portal: str, konto: dict) -> Ziel:
+    return Ziel(portal, konto, konten.ablage_ordner(konfig, portal, konto), konten.profil_ordner(konfig, portal, konto))
+
+
+def ziele_waehlen(konfig, name: str, nur_aktive: bool = True) -> list[Ziel]:
+    """'alle', 'ups' (alle aktiven Konten von UPS) oder 'ups:werk2' (ein Konto)."""
+    name = name.strip()
+    portal, _, konto_id = name.partition(":")
+    portal = portal.lower()
+    if portal == "alle":
+        portale = [p for p, pk in konfig["portale"].items() if pk.get("aktiv", True)]
+    elif portal in konfig["portale"]:
+        portale = [portal]
+    else:
+        raise KonfigFehler(f"Portal '{portal}' unbekannt. Vorhanden: {', '.join(konfig['portale'])}")
+    ziele = []
+    for p in portale:
+        liste = konten.liste(konfig, p)
+        if konto_id:
+            k = next((k for k in liste if k["id"] == konto_id), None)
+            if not k:
+                raise KonfigFehler(f"Konto '{konto_id}' bei {p} unbekannt. Vorhanden: "
+                                   f"{', '.join(k['id'] for k in liste)}")
+            ziele.append(ziel_fuer(konfig, p, k))
+        else:
+            ziele += [ziel_fuer(konfig, p, k) for k in liste if k["aktiv"] or not nur_aktive]
+    return ziele
+
+
 def portale_waehlen(konfig, name: str) -> list[str]:
-    name = name.strip().lower()
-    if name == "alle":
-        return [p for p, pk in konfig["portale"].items() if pk.get("aktiv", True)]
-    if name not in konfig["portale"]:
-        raise KonfigFehler(f"Portal '{name}' unbekannt. Vorhanden: {', '.join(konfig['portale'])}")
-    return [name]
+    """Nur Portalnamen (für Aufrufe ohne Konto)."""
+    return list(dict.fromkeys(z.portal for z in ziele_waehlen(konfig, name, nur_aktive=False)))
 
 
 def lade_env_datei(datei: Path):
@@ -484,21 +548,25 @@ def lade_env_datei(datei: Path):
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="BillBot: Rechnungen aus DHL- und UPS-Portalen abholen")
-    g = ap.add_mutually_exclusive_group(required=True)
-    g.add_argument("--abrufen", metavar="PORTAL", help="Portalname oder 'alle'")
-    g.add_argument("--anmelden", metavar="PORTAL", help="sichtbarer Browser zum Anmelden (MFA)")
-    g.add_argument("--manuell", metavar="PORTAL", help="selbst klicken, Downloads werden abgelegt")
-    g.add_argument("--aufzeichnen", metavar="PORTAL", help="Playwright-Recorder mit Portal-Profil")
+    ap = argparse.ArgumentParser(description="BillBot: Rechnungen aus DHL-, UPS- und FedEx-Portalen abholen")
+    g = ap.add_mutually_exclusive_group()
+    hilfe = "PORTAL, PORTAL:KONTO oder 'alle'"
+    g.add_argument("--abrufen", metavar="ZIEL", help=f"{hilfe} – alle aktiven Konten des Portals")
+    g.add_argument("--anmelden", metavar="ZIEL", help="sichtbarer Browser zum Anmelden (MFA), PORTAL[:KONTO]")
+    g.add_argument("--manuell", metavar="ZIEL", help="selbst klicken, Downloads werden abgelegt, PORTAL[:KONTO]")
+    g.add_argument("--aufzeichnen", metavar="ZIEL", help="Playwright-Recorder mit Profil des Kontos")
     g.add_argument("--nachholen", action="store_true", help="nur offene LP2-Einträge nachtragen")
-    g.add_argument("--demo", action="store_true", help="Demo gegen das eingebaute Test-Portal")
-    g.add_argument("--zugang", metavar="PORTAL", help="Benutzer und Passwort im Passwortspeicher hinterlegen")
+    g.add_argument("--zugang", metavar="ZIEL", help="Benutzer und Passwort eines Kontos hinterlegen")
+    g.add_argument("--konten", action="store_true", help="Portale und Konten auflisten")
+    ap.add_argument("--demo", action="store_true", help="mit dem eingebauten Test-Portal (demo.yaml)")
     ap.add_argument("--konfig", default=str(Path(__file__).with_name("portale.yaml")))
     ap.add_argument("--sichtbar", action="store_true", help="Browserfenster anzeigen")
     ap.add_argument("--seit-tagen", type=int, help="nur Rechnungen der letzten N Tage")
     ap.add_argument("--ohne-lp2", action="store_true", help="nicht in DATEN_SCAN eintragen")
     ap.add_argument("-v", "--ausfuehrlich", action="store_true")
     a = ap.parse_args(argv)
+    if not any([a.abrufen, a.anmelden, a.manuell, a.aufzeichnen, a.nachholen, a.zugang, a.konten, a.demo]):
+        ap.error("eine Aktion angeben, z. B. --abrufen alle")
 
     demo_server = None
     try:
@@ -509,7 +577,9 @@ def main(argv=None) -> int:
 
             demo_server = mock_portal.starte(0)
             a.konfig = str(Path(__file__).with_name("demo.yaml"))
-            a.abrufen, a.ohne_lp2 = "demo", True
+            a.ohne_lp2 = True
+            if not any([a.abrufen, a.anmelden, a.manuell, a.konten]):
+                a.abrufen = "demo"
         konfig_datei = Path(a.konfig)
         lade_env_datei(konfig_datei.resolve().parent / ".env")
         konfig = lade_konfig(konfig_datei)
@@ -520,22 +590,32 @@ def main(argv=None) -> int:
         return 2
     richte_protokoll_ein(konfig["protokoll_ordner"], a.ausfuehrlich)
     status = Status(konfig["ablage_ordner"] / "abruf_status.db")
-    ablage = Ablage(konfig["ablage_ordner"], status)
+    ablage = Ablage(status)
     if a.ohne_lp2:
         konfig["lp2"]["aktiv"] = False
 
     try:
+        if a.konten:
+            for p, pk in konfig["portale"].items():
+                print(f"{p}{'' if pk.get('aktiv', True) else '  (abgeschaltet)'}")
+                for k in konten.liste(konfig, p):
+                    z = ziel_fuer(konfig, p, k)
+                    print(f"  {z.kennung:<24} {k['name']:<24} {'' if k['aktiv'] else '(aus) '}{z.ordner}")
+            return 0
+
         if a.zugang:
-            return zugang_eingeben(konfig, portale_waehlen(konfig, a.zugang)[0])
+            return zugang_eingeben(konfig, ziele_waehlen(konfig, a.zugang, nur_aktive=False)[0])
 
         if a.nachholen:
             return 1 if lp2_nachtragen(konfig, status) < 0 else 0
 
         if a.aufzeichnen:
-            portal = portale_waehlen(konfig, a.aufzeichnen)[0]
-            profil = konfig["profil_ordner"] / portal
+            global _AKTUELL
+            z = ziele_waehlen(konfig, a.aufzeichnen, nur_aktive=False)[0]
+            profil = z.profil
             profil.mkdir(parents=True, exist_ok=True)
-            url = ersetze_variablen(konfig["portale"][portal]["start_url"])
+            _AKTUELL = z
+            url = ersetze_variablen(konfig["portale"][z.portal]["start_url"])
             kanaele = os.environ.get("RA_BROWSER_KANAL", (konfig.get("browser") or {}).get("kanal") or "")
             if isinstance(kanaele, str):
                 kanaele = [k.strip() for k in kanaele.split(",")]
@@ -556,23 +636,29 @@ def main(argv=None) -> int:
         code = 0
         with sync_playwright() as pw:
             if a.anmelden or a.manuell:
-                portal = portale_waehlen(konfig, a.anmelden or a.manuell)[0]
-                n = manuell(pw, konfig, portal, ablage)
-                log.info("%s: %d Datei(en) abgelegt, Sitzung gespeichert", portal, n)
+                z = ziele_waehlen(konfig, a.anmelden or a.manuell, nur_aktive=False)[0]
+                n = manuell(pw, konfig, z, ablage)
+                log.info("%s: %d Datei(en) abgelegt, Sitzung gespeichert", z.kennung, n)
             else:
                 seit = datetime.now() - timedelta(days=a.seit_tagen) if a.seit_tagen else None
-                for portal in portale_waehlen(konfig, a.abrufen):
+                ziele = ziele_waehlen(konfig, a.abrufen)
+                if not ziele:
+                    log.warning("Keine aktiven Konten für '%s'", a.abrufen)
+                for z in ziele:
                     try:
-                        n = abrufen(pw, konfig, portal, ablage, a.sichtbar, seit)
-                        log.info("%s: fertig, %d neue Datei(en)", portal, n)
+                        n = abrufen(pw, konfig, z, ablage, a.sichtbar, seit)
+                        log.info("%s: fertig, %d neue Datei(en)", z.kennung, n)
                     except AnmeldungNoetig as e:
                         log.error(str(e))
                         if code == 0:
                             code = 3
-                    except KonfigFehler:
-                        raise
+                    except KonfigFehler as e:
+                        # z. B. fehlende Zugangsdaten bei einem Konto: die anderen Konten laufen weiter
+                        log.error("%s: %s", z.kennung, e)
+                        if code in (0, 3):
+                            code = 2
                     except Exception as e:
-                        log.exception("%s: Abruf fehlgeschlagen: %s", portal, e)
+                        log.exception("%s: Abruf fehlgeschlagen: %s", z.kennung, e)
                         code = 1
         if lp2_nachtragen(konfig, status) < 0:
             code = 1

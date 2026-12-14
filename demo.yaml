@@ -4,6 +4,7 @@
 ablage_ordner: demo/rechnungen
 profil_ordner: demo/profile
 protokoll_ordner: demo/protokoll
+konten_datei: demo/konten.yaml
 browser:
   kanal: ''
   timeout_s: 15

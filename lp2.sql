@@ -9,6 +9,8 @@
 --   :dateityp      PDF, CSV, XML, ZIP ...
 --   :erstellt      Zeitpunkt der Ablage (Text, ISO-Format)
 --   :status        Startstatus für den Daten-Scan (Vorgabe: NEU)
+--   :konto         Kennung des Kundenkontos (z. B. standard, werk2)
+--   :konto_name    Name des Kundenkontos (z. B. Werk 2)
 
 -- name: daten_scan_vorhanden
 SELECT 1 FROM DATEN_SCAN WHERE PRUEFSUMME = :pruefsumme;

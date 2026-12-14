@@ -1,4 +1,4 @@
-# BillBot – Rechnungsabruf DHL / UPS
+# BillBot – Rechnungsabruf DHL / UPS / FedEx
 
 Holt Rechnungen per Browser-Automatisierung (Playwright) aus den Kundenportalen,
 legt sie im Ablageordner ab und trägt sie in die LP2-Tabelle `DATEN_SCAN` ein.
@@ -9,16 +9,18 @@ legt sie im Ablageordner ab und trägt sie in die LP2-Tabelle `DATEN_SCAN` ein.
 | DHL Express MyBill | `dhl_express` | ja |
 | DHL Paket Geschäftskundenportal | `dhl_paket` | ja |
 | DHL Freight | `dhl_freight` | nein (URL fehlt; offizielle Sales Invoice Push API ist die bessere Wahl) |
+| FedEx Billing Online | `fedex` | ja |
 
 ## Web-Oberfläche
 
 **Doppelklick auf `BillBot.command` (Mac) bzw. `BillBot.bat` (Windows)** öffnet die
-Oberfläche im Browser unter http://127.0.0.1:8770. Das Terminalfenster dahinter ist
+Oberfläche im Browser unter http://127.0.0.1:8770. Oben links steht das Solvares-Logo. Das Terminalfenster dahinter ist
 der Server; Schließen beendet BillBot.
 
-- **Sortierband:** eine Spur je Portal mit den zuletzt geholten Rechnungen, Anzahl,
-  letztem Ergebnis und dem Knopf „Abrufen“. Unter „…“: mit sichtbarem Browser abrufen,
-  Anmelden (Captcha/Zwei-Faktor), selbst herunterladen, Klickpfade aufzeichnen.
+- **Sortierband:** eine Spur je Portal mit den zuletzt geholten Rechnungen und darunter
+  die Kundenkonten mit Ordner, Benutzer, letztem Ergebnis und Anzahl. Unter „…“ je Konto:
+  bearbeiten, mit sichtbarem Browser abrufen, Anmelden (Captcha/Zwei-Faktor), selbst
+  herunterladen, Klickpfade aufzeichnen.
 - **Protokoll:** läuft live mit; „Anhalten“ beendet den Vorgang.
 - **Rechnungen:** Suche nach Nummer oder Dateiname, Filter nach Portal und
   „nicht an LP2 übergeben“, Öffnen der PDF/CSV direkt im Browser.
@@ -29,15 +31,39 @@ der Server; Schließen beendet BillBot.
 Ein Vorgang zur Zeit; die Oberfläche startet dafür `billbot.py` im Hintergrund. Die
 letzten Vorgänge stehen in `rechnungen/laeufe.json`.
 
+## Kundenkonten und Ablageordner
+
+Jedes Portal kann mehrere Kundenkonten haben, z. B. UPS „Hauptkonto 4711“ und „Werk Süd“.
+Jedes Konto hat **eigene Zugangsdaten, einen eigenen Ablageordner und ein eigenes
+Browserprofil**. In der Oberfläche: „+ Konto hinzufügen“ an der Spur des Portals, oder
+„…“ → Konto bearbeiten.
+
+- **Ablageordner:** frei wählbar, auch Netzlaufwerke (`\\server\scan\UPS\Werk-Sued`).
+  Leer = `rechnungen/<portal>/<konto>`. BillBot prüft beim Speichern, ob der Ordner
+  beschreibbar ist, und legt darunter Jahresordner an.
+- **Abrufen** an der Spur holt alle Konten des Portals nacheinander, „Abrufen“ in einer
+  Kontozeile nur dieses Konto. Fehlen bei einem Konto die Zugangsdaten, laufen die
+  anderen trotzdem.
+- **„Beim Abrufen aller Konten mitnehmen“** abwählen, um ein Konto zu pausieren.
+- Die Konten stehen in `konten.yaml` (wird nicht ins Repository übernommen); die
+  Zugangsdaten nicht dort, sondern im Passwortspeicher.
+- Ohne eigene Konten hat jedes Portal das Konto „Standard“ mit dem Ordner
+  `rechnungen/<portal>`; dorthin passen auch die bisherigen Zugangsdaten (`UPS_BENUTZER` …).
+- Terminal: `--abrufen ups` (alle Konten), `--abrufen ups:werk-sud` (eines), `--konten`
+  listet alles auf, `--zugang ups:werk-sud` fragt die Zugangsdaten ab.
+- LP2: In `lp2.sql` stehen zusätzlich `:konto` und `:konto_name` zur Verfügung.
+
 ## Zugangsdaten
 
-Am einfachsten in der Web-Oberfläche: bei einem Portal „Zugangsdaten fehlen“ anklicken
-(oder „…“ → Zugangsdaten), Benutzer und Passwort eintragen, Speichern. BillBot legt sie
+Am einfachsten in der Web-Oberfläche: beim Konto „Zugangsdaten fehlen“ anklicken
+(oder „…“ → Konto bearbeiten), Benutzer und Passwort eintragen, Speichern. BillBot legt sie
 verschlüsselt im Passwortspeicher des Betriebssystems ab – Windows-Anmeldeinformations-
 verwaltung bzw. macOS-Schlüsselbund, Eintrag „BillBot“ –, nicht in einer Datei und nicht
 im OneDrive. Das Passwort zeigt die Oberfläche nie wieder an; leer lassen behält es.
 
-- Ohne Oberfläche: `python billbot.py --zugang ups` fragt im Terminal nach.
+- Ohne Oberfläche: `python billbot.py --zugang ups:werk-sud` fragt im Terminal nach.
+- In `.env` heißen die Werte `<PORTAL>_<KONTO>_BENUTZER` bzw. `_PASSWORT`, z. B. `UPS_WERK_SUD_PASSWORT`;
+  beim Standardkonto auch `UPS_BENUTZER`.
 - Die Daten gelten für das Windows- bzw. Mac-Konto, unter dem sie gespeichert wurden.
   Läuft BillBot in der Aufgabenplanung, dort dasselbe Konto eintragen.
 - `.env` geht weiterhin und hat Vorrang, wenn dort ein Wert steht (leere Zeilen zählen nicht).
@@ -136,8 +162,10 @@ python billbot.py --abrufen alle --ohne-lp2      nur Dateien
 
 ## Ablage und LP2
 
-- Dateien: `<ablage_ordner>/<portal>/<jahr>/<Rechnungsnummer>[_<Originalname>].<endung>`
-- `rechnungen/abruf_status.db` merkt sich geladene Rechnungen (Nummer und SHA-256)
+- Dateien: `<Ordner des Kontos>/<jahr>/<Rechnungsnummer>[_<Originalname>].<endung>`;
+  Ordner des Kontos ist der eingetragene Ablageordner, sonst `rechnungen/<portal>/<konto>`
+  (Standardkonto: `rechnungen/<portal>`).
+- `rechnungen/abruf_status.db` merkt sich geladene Rechnungen je Konto (Nummer und SHA-256)
   und ob der LP2-Eintrag geklappt hat. Nichts wird doppelt geladen oder eingetragen.
 - `lp2.sql` enthält die Anweisungen `daten_scan_vorhanden` und `daten_scan_einfuegen`.
   **Spaltennamen sind angenommen** (`QUELLE, REFERENZ, DATEINAME, PFAD, PRUEFSUMME,
@@ -153,14 +181,17 @@ python -m pytest tests
 python tests/mock_portal.py 8765        Test-Portal zum Ausprobieren im Browser
 ```
 
-25 Tests. 15 laufen mit echtem Browser gegen ein nachgebildetes Portal: Anmeldung mit
+32 Tests. 15 laufen mit echtem Browser gegen ein nachgebildetes Portal: Anmeldung mit
 Cookie-Banner, Aktionen-Menü (PDF) und direkter CSV-Link, zwei Seiten, kein
 Doppeltes, Sitzung wiederverwenden, Datumsfilter, Captcha hält an, falsches
 Passwort, fehlende oder leere Zugangsdaten, Portalname in Großbuchstaben, LP2 nicht erreichbar mit Nachholen, ohne LP2.
 6 prüfen die Web-Oberfläche: Demo-Abruf über die Schnittstelle, nur ein Vorgang
 gleichzeitig, Schutz gegen fremde Seiten und Hosts, ungültige Aufrufe, Dateizugriff.
 4 prüfen die Zugangsdaten: Vorrang von .env, kein Passwortspeicher vorhanden, Abruf nur
-mit gespeicherten Daten, Speichern/Entfernen über die Oberfläche ohne Rückgabe des Passworts.
+mit gespeicherten Daten, Konten über die Oberfläche anlegen/ändern/entfernen ohne Rückgabe des Passworts.
+7 prüfen die Konten: Standardkonto, Anlegen/Ändern/Entfernen, nicht beschreibbarer Ordner,
+zwei Konten mit eigenen Zugangsdaten und Ordnern, ein Konto ohne Daten stoppt die anderen
+nicht, pausiertes Konto, Umstellung einer alten Statusdatei.
 Der Modus `--manuell` ist nicht automatisch getestet (braucht ein Fenster).
 
 ## Lizenzen der Abhängigkeiten

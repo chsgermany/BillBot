@@ -78,7 +78,7 @@ echo Bitte 0-9 eingeben.
 goto menue
 
 :portal
-echo Portale: ups, dhl_express, dhl_paket, dhl_freight
+echo Portale: ups, dhl_express, dhl_paket, dhl_freight, fedex  (ein Konto: ups:kontoname)
 set "P="
 set /p "P=Portal: "
 exit /b 0

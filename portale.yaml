@@ -7,11 +7,13 @@
 # durchklicken; der Playwright-Recorder zeigt die passenden Selektoren an.
 # Fehlerbilder landen in protokoll/fehler_<portal>_*.png.
 #
-# Zugangsdaten NIE hier eintragen, sondern als Umgebungsvariablen bzw. in .env
-# (siehe beispiel.env). ${NAME} wird beim Lauf ersetzt.
+# Zugangsdaten NIE hier eintragen. ${BENUTZER} und ${PASSWORT} kommen je Kundenkonto
+# aus dem Passwortspeicher (Web-Oberfläche: Konto bearbeiten) oder aus .env.
+# Kundenkonten und ihre Ablageordner stehen in konten.yaml (pflegt die Oberfläche).
 
 ablage_ordner: rechnungen          # relativ zu dieser Datei oder absolut, z. B. \\server\lp2\scan\rechnungen
-profil_ordner: profile             # Browser-Profile je Portal (Cookies, "Gerät merken")
+profil_ordner: profile             # Browser-Profile je Konto (Cookies, "Gerät merken")
+konten_datei: konten.yaml          # Kundenkonten je Portal (Name, eigener Ablageordner)
 protokoll_ordner: protokoll
 
 browser:
@@ -60,11 +62,11 @@ portale:
         - wenn_sichtbar:
             selektor: "#onetrust-reject-all-handler"
             dann: [klick: "#onetrust-reject-all-handler"]      # nur notwendige Cookies
-        - fuelle: {feld: "input#email, input[name=userID], input[type=email]", wert: "${UPS_BENUTZER}"}
+        - fuelle: {feld: "input#email, input[name=userID], input[type=email]", wert: "${BENUTZER}"}
         - wenn_sichtbar:
             selektor: "button:has-text('Continue'), button:has-text('Weiter')"
             dann: [klick: "button:has-text('Continue'), button:has-text('Weiter')"]
-        - fuelle: {feld: "input[type=password]", wert: "${UPS_PASSWORT}"}
+        - fuelle: {feld: "input[type=password]", wert: "${PASSWORT}"}
         - druecke: {feld: "input[type=password]", taste: Enter}
     zur_liste:
       - klick: "text=/My Invoices|Meine Rechnungen/i"
@@ -99,8 +101,8 @@ portale:
         - wenn_sichtbar:
             selektor: "#onetrust-reject-all-handler"
             dann: [klick: "#onetrust-reject-all-handler"]
-        - fuelle: {feld: "input[type=email], input[name*=user i], input[name*=email i]", wert: "${DHL_EXPRESS_BENUTZER}"}
-        - fuelle: {feld: "input[type=password]", wert: "${DHL_EXPRESS_PASSWORT}"}
+        - fuelle: {feld: "input[type=email], input[name*=user i], input[name*=email i]", wert: "${BENUTZER}"}
+        - fuelle: {feld: "input[type=password]", wert: "${PASSWORT}"}
         - druecke: {feld: "input[type=password]", taste: Enter}
     zur_liste:
       - warte_netz: 15000
@@ -131,8 +133,8 @@ portale:
         - wenn_sichtbar:
             selektor: "text=/^Anmelden$|^Login$/"
             dann: [klick: "text=/^Anmelden$|^Login$/"]
-        - fuelle: {feld: "#username, input[name=username]", wert: "${DHL_PAKET_BENUTZER}"}
-        - fuelle: {feld: "input[type=password]", wert: "${DHL_PAKET_PASSWORT}"}
+        - fuelle: {feld: "#username, input[name=username]", wert: "${BENUTZER}"}
+        - fuelle: {feld: "input[type=password]", wert: "${PASSWORT}"}
         - druecke: {feld: "input[type=password]", taste: Enter}
     zur_liste:
       - klick: "text=/^Rechnungen$/"
@@ -162,8 +164,8 @@ portale:
         - "iframe[src*=captcha]"
         - "text=/verification code|Bestätigungscode/i"
       schritte:
-        - fuelle: {feld: "input[type=email], input[name*=user i]", wert: "${DHL_FREIGHT_BENUTZER}"}
-        - fuelle: {feld: "input[type=password]", wert: "${DHL_FREIGHT_PASSWORT}"}
+        - fuelle: {feld: "input[type=email], input[name*=user i]", wert: "${BENUTZER}"}
+        - fuelle: {feld: "input[type=password]", wert: "${PASSWORT}"}
         - druecke: {feld: "input[type=password]", taste: Enter}
     zur_liste:
       - klick: "text=/Rechnungen|Invoices/i"
@@ -176,4 +178,40 @@ portale:
       downloads:
         - klick_in_zeile: "a:has-text('PDF'), button:has-text('PDF')"
       naechste_seite: "button[aria-label*=next i]"
+      max_seiten: 10
+
+  fedex:
+    # FedEx Billing Online (FBO). Anmeldung über die fedex.com-Benutzer-ID.
+    aktiv: true
+    quelle: FEDEX
+    start_url: https://www.fedex.com/fedexbillingonline/
+    anmeldung:
+      angemeldet_wenn: "text=/Log Out|Abmelden|Sign out/i"
+      mensch_noetig_wenn:
+        - "iframe[src*=captcha]"
+        - "iframe[title*=reCAPTCHA]"
+        - "text=/verification code|Bestätigungscode|security code/i"
+      schritte:
+        - wenn_sichtbar:
+            selektor: "#onetrust-reject-all-handler"
+            dann: [klick: "#onetrust-reject-all-handler"]
+        - fuelle: {feld: "#userId, input[name=userId], input[name=username]", wert: "${BENUTZER}"}
+        - fuelle: {feld: "#password, input[type=password]", wert: "${PASSWORT}"}
+        - druecke: {feld: "#password, input[type=password]", taste: Enter}
+    zur_liste:
+      - wenn_sichtbar:
+          selektor: "text=/^(Search\\/Download|Suchen\\/Herunterladen)$/i"
+          dann: [klick: "text=/^(Search\\/Download|Suchen\\/Herunterladen)$/i"]
+      - warte_netz: 15000
+    liste:
+      zeilen: "table tbody tr"
+      rechnungsnummer: zeile
+      nummer_muster: "\\b(\\d{9})\\b"                # FedEx-Rechnungsnummern sind meist 9-stellig
+      datum: "td:nth-child(3)"
+      datum_format: ["%m/%d/%Y", "%d.%m.%Y"]
+      downloads:
+        - klick_in_zeile: "a:has-text('PDF'), button:has-text('PDF'), [title*=PDF i]"
+        - klick_in_zeile: "a:has-text('CSV'), button:has-text('CSV'), [title*=CSV i]"
+          optional: true
+      naechste_seite: "a[title*=Next i], button[aria-label*=Next i]"
       max_seiten: 10

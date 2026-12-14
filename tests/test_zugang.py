@@ -62,7 +62,7 @@ def konfig(tmp_path, monkeypatch):
             s["fuelle"]["wert"] = "${TEST_PASSWORT}" if "password" in s["fuelle"]["feld"] else "${TEST_BENUTZER}"
     k["portale"]["test"] = pk
     k.update(ablage_ordner=str(tmp_path / "ablage"), profil_ordner=str(tmp_path / "profile"),
-             protokoll_ordner=str(tmp_path / "protokoll"))
+             protokoll_ordner=str(tmp_path / "protokoll"), konten_datei=str(tmp_path / "konten.yaml"))
     k["lp2"] = {"aktiv": False, "sql_datei": str(HIER.parent / "lp2.sql")}
     datei = tmp_path / "portale.yaml"
     datei.write_text(yaml.safe_dump(k, allow_unicode=True), encoding="utf-8")
@@ -112,36 +112,53 @@ def _holen(url, daten=None):
         return e.code, json.loads(e.read())
 
 
-def test_web_zugangsdaten(speicher, konfig):
+def test_web_konten_und_zugangsdaten(speicher, konfig):
     app = billbot_web.BillBotWeb(konfig, demo=False)
     server = billbot_web.starte_server(app, 0)
     basis = f"http://127.0.0.1:{server.server_port}"
     try:
         _, s = _holen(basis + "/api/status")
-        assert s["portale"][0]["zugang_fehlt"] is True and s["tresor"]
-        code, d = _holen(basis + "/api/zugang?portal=test")
+        [k] = s["portale"][0]["konten"]
+        assert k["id"] == "standard" and k["zugang_fehlt"] is True and s["tresor"]
+        code, d = _holen(basis + "/api/konto?portal=test&konto=standard")
         assert code == 200 and [f["name"] for f in d["felder"]] == ["TEST_BENUTZER", "TEST_PASSWORT"]
-        assert {f["art"] for f in d["felder"]} == {"benutzer", "passwort"}
 
-        code, d = _holen(basis + "/api/zugang", {"portal": "test", "werte": {
-            "TEST_BENUTZER": " anna@firma.de ", "TEST_PASSWORT": "Geheim 123"}})
-        assert code == 200
-        assert speicher.daten[("BillBot", "TEST_BENUTZER")] == "anna@firma.de"
-        assert speicher.daten[("BillBot", "TEST_PASSWORT")] == "Geheim 123"   # Leerzeichen bleiben im Passwort
+        # neues Konto mit eigenen Zugangsdaten und Ordner
+        ordner = konfig.parent / "werk2-ordner"
+        code, d = _holen(basis + "/api/konto", {"portal": "test", "name": "Werk 2", "ordner": str(ordner),
+                                                 "werte": {"TEST_BENUTZER": " anna@firma.de ", "TEST_PASSWORT": "Geheim 123"}})
+        assert code == 200, d
+        kid = d["konto"]["id"]
+        assert kid == "werk-2" and ordner.is_dir()
+        assert speicher.daten[("BillBot", "test:werk-2:TEST_BENUTZER")] == "anna@firma.de"
+        assert speicher.daten[("BillBot", "test:werk-2:TEST_PASSWORT")] == "Geheim 123"   # Leerzeichen bleiben
         felder = {f["name"]: f for f in d["felder"]}
-        assert felder["TEST_BENUTZER"]["wert"] == "anna@firma.de"
         assert felder["TEST_PASSWORT"]["wert"] is None and felder["TEST_PASSWORT"]["quelle"] == "tresor"
-        assert "Geheim" not in json.dumps(_holen(basis + "/api/status")[1])      # Passwort nie zurück
+        status = json.dumps(_holen(basis + "/api/status")[1])
+        assert "Geheim" not in status and "anna@firma.de" in status                    # Passwort nie zurück
 
-        # leeres Passwort lässt das gespeicherte stehen
-        _holen(basis + "/api/zugang", {"portal": "test", "werte": {"TEST_BENUTZER": "bob", "TEST_PASSWORT": ""}})
-        assert speicher.daten[("BillBot", "TEST_PASSWORT")] == "Geheim 123"
+        # leeres Passwort behält das gespeicherte, Name ändern
+        _holen(basis + "/api/konto", {"portal": "test", "konto": kid, "name": "Werk Süd", "ordner": str(ordner),
+                                      "werte": {"TEST_BENUTZER": "bob", "TEST_PASSWORT": ""}})
+        assert speicher.daten[("BillBot", "test:werk-2:TEST_PASSWORT")] == "Geheim 123"
+        namen = [k["name"] for k in _holen(basis + "/api/status")[1]["portale"][0]["konten"]]
+        assert namen == ["Werk Süd"]   # Standardkonto entfällt, sobald es echte Konten gibt
 
-        assert _holen(basis + "/api/zugang", {"portal": "test", "werte": {"PATH": "x"}})[0] == 400
-        assert _holen(basis + "/api/zugang", {"portal": "fedex", "werte": {}})[0] == 400
-        assert _holen(basis + "/api/status")[1]["portale"][0]["zugang_fehlt"] is False
+        # Fehler: unbekanntes Feld, Portal, Ordner nicht beschreibbar, leerer Name
+        assert _holen(basis + "/api/konto", {"portal": "test", "name": "X", "werte": {"PATH": "x"}})[0] == 400
+        assert _holen(basis + "/api/konto", {"portal": "fedex", "name": "X"})[0] == 400
+        (konfig.parent / "blockiert").write_text("x")
+        code, d = _holen(basis + "/api/konto", {"portal": "test", "name": "Kaputt",
+                                                 "ordner": str(konfig.parent / "blockiert" / "unter")})
+        assert code == 400 and "nicht beschreibbar" in d["fehler"]
+        assert _holen(basis + "/api/konto", {"portal": "test", "name": "  "})[0] == 400
 
-        code, d = _holen(basis + "/api/zugang/entfernen", {"portal": "test"})
-        assert code == 200 and all(f["quelle"] is None for f in d["felder"]) and not speicher.daten
+        # Abruf eines Kontos über die Oberfläche: Ziel wird geprüft
+        assert _holen(basis + "/api/start", {"aktion": "abrufen", "portal": "test:gibtsnicht"})[0] == 400
+
+        code, d = _holen(basis + "/api/konto/entfernen", {"portal": "test", "konto": kid})
+        assert code == 200 and not speicher.daten
+        [k] = _holen(basis + "/api/status")[1]["portale"][0]["konten"]
+        assert k["id"] == "standard"
     finally:
         server.shutdown()

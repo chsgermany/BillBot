@@ -15,12 +15,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 BENUTZER, PASSWORT = "tester@example.com", "geheim"
+BENUTZER2, PASSWORT2 = "werk2@example.com", "geheim2"   # zweites Kundenkonto mit eigenen Rechnungen
+KONTEN = {BENUTZER: (PASSWORT, 100000, 5), BENUTZER2: (PASSWORT2, 200000, 3)}
 PRO_SEITE = 3
 
 
-def rechnungen():
+def rechnungen(benutzer: str = BENUTZER):
+    _, start, anzahl = KONTEN[benutzer]
     heute = date.today()
-    return [(f"INV{100000 + i}", heute - timedelta(days=10 * i)) for i in range(5)]
+    return [(f"INV{start + i}", heute - timedelta(days=10 * i)) for i in range(anzahl)]
 
 
 class Zustand:
@@ -37,8 +40,15 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    def _benutzer(self):
+        for teil in (self.headers.get("Cookie") or "").split(";"):
+            k, _, v = teil.strip().partition("=")
+            if k == "sitzung" and v in ("1", "2"):
+                return list(KONTEN)[int(v) - 1]
+        return None
+
     def _angemeldet(self):
-        return "sitzung=ok" in (self.headers.get("Cookie") or "")
+        return self._benutzer() is not None
 
     def _html(self, titel, inhalt, code=200, extra=None):
         body = SEITE.format(titel=titel, inhalt=inhalt).encode()
@@ -77,7 +87,7 @@ class Handler(BaseHTTPRequestHandler):
                                            ' <a href="/abmelden">Abmelden</a></nav>')
         if u.path == "/rechnungen":
             seite = int(parse_qs(u.query).get("seite", ["1"])[0])
-            alle = rechnungen()
+            alle = rechnungen(self._benutzer())
             teil = alle[(seite - 1) * PRO_SEITE: seite * PRO_SEITE]
             zeilen = "".join(
                 f"""<tr><td>{d:%d.%m.%Y}</td><td>Rechnung {nr}</td><td>
@@ -109,13 +119,15 @@ class Handler(BaseHTTPRequestHandler):
         daten = parse_qs(self.rfile.read(laenge).decode())
         if urlparse(self.path).path != "/login":
             return self._html("Fehler", "", 404)
-        if daten.get("email", [""])[0] != BENUTZER or daten.get("pwd", [""])[0] != PASSWORT:
+        benutzer = daten.get("email", [""])[0]
+        if benutzer not in KONTEN or daten.get("pwd", [""])[0] != KONTEN[benutzer][0]:
             return self._html("Anmeldung", "Anmeldung fehlgeschlagen", 401)
         if Zustand.modus == "captcha":
             return self._html("Prüfung", '<iframe title="reCAPTCHA" src="about:blank"></iframe>'
                                          '<p>Bitte bestätigen Sie, dass Sie kein Roboter sind.</p>')
         Zustand.anmeldungen += 1
-        self._weiter("/dashboard", {"Set-Cookie": "sitzung=ok; Path=/; Max-Age=3600"})
+        nr = list(KONTEN).index(benutzer) + 1
+        self._weiter("/dashboard", {"Set-Cookie": f"sitzung={nr}; Path=/; Max-Age=3600"})
 
 
 def starte(port: int = 0):

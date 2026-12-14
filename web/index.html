@@ -12,7 +12,7 @@
   --aktion:#1D5BD6; --aktion-dunkel:#1448AE; --aktion-hell:#E3ECFB;
   --ok:#2C7A4B; --ok-hell:#E2F1E8; --warn:#A86200; --warn-hell:#FBEFD9; --fehler:#B3261E; --fehler-hell:#FBE4E2;
   --band:#22303D; --band-text:#D5DEE6;
-  --spur-ups:#6E4B2A; --spur-dhl_express:#C8232C; --spur-dhl_paket:#E9AE00; --spur-dhl_freight:#8E7A2E; --spur-demo:#566472;
+  --spur-ups:#6E4B2A; --spur-dhl_express:#C8232C; --spur-dhl_paket:#E9AE00; --spur-dhl_freight:#8E7A2E; --spur-fedex:#4D148C; --spur-demo:#566472;
   --schrift:"Avenir Next","Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;
   --mono:ui-monospace,"SF Mono","Cascadia Mono",Consolas,monospace;
   --r-klein:4px; --r:8px;
@@ -30,6 +30,7 @@ button,input,select{font:inherit;color:inherit}
 header{display:flex;align-items:center;gap:1.25rem;padding:1.1rem clamp(1rem,3vw,2.25rem);
   background:var(--weiss);border-bottom:1px solid var(--linie)}
 .marke{display:flex;align-items:baseline;gap:.6rem;margin-right:auto}
+.marke .logo{align-self:center;height:2rem;width:auto;margin-right:.35rem;padding-right:.95rem;border-right:1px solid var(--linie)}
 .marke h1{margin:0;font-size:1.75rem;font-weight:700;letter-spacing:-.02em}
 .marke h1 span{font-weight:400;color:var(--stahl)}
 .marke p{margin:0;color:var(--stahl);font-size:.95rem}
@@ -102,7 +103,7 @@ h2{font-size:1.15rem;margin:0;font-weight:700;letter-spacing:-.005em}
 .zahl .offen{color:var(--warn)}
 .mehr{position:relative}
 .mehr-liste{position:absolute;right:0;top:calc(100% + .3rem);z-index:5;background:var(--weiss);border:1px solid var(--linie);
-  border-radius:var(--r-klein);box-shadow:0 8px 24px rgba(22,32,43,.16);padding:.35rem;min-width:16rem;display:grid}
+  border-radius:var(--r-klein);box-shadow:0 8px 24px rgba(22,32,43,.16);padding:.35rem;min-width:19rem;display:grid}
 .mehr-liste[hidden]{display:none}
 .mehr-liste button,.mehr-liste label{display:flex;gap:.55rem;align-items:flex-start;text-align:left;border:0;background:none;
   padding:.5rem .6rem;border-radius:3px;cursor:pointer}
@@ -113,6 +114,28 @@ h2{font-size:1.15rem;margin:0;font-weight:700;letter-spacing:-.005em}
   .spur{grid-template-columns:1fr}
   .laufband{border-inline:0;border-block:1px dashed var(--linie);min-height:3.6rem}
   .spur-aktion{justify-content:space-between}
+}
+
+/* Konten innerhalb einer Spur */
+.spur{grid-template-rows:auto auto}
+.spur>.kontenliste{grid-column:1/-1}
+.kontenliste{list-style:none;margin:0;padding:0 0 .35rem;border-top:1px dashed var(--linie)}
+.konto{display:grid;grid-template-columns:minmax(9rem,13rem) minmax(0,1fr) auto auto;gap:.4rem 1rem;align-items:center;
+  padding:.45rem .9rem .45rem 1.4rem;border-bottom:1px solid #E6EBEE}
+.konto:last-child{border-bottom:0}
+.konto.aus{opacity:.6}
+.konto-name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.konto-name small{display:block;font-weight:400;color:var(--stahl);font-size:.82rem;overflow:hidden;text-overflow:ellipsis}
+.konto-info{font-size:.86rem;color:var(--stahl);min-width:0}
+.konto-info .ordner{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}
+.konto-zahl{font-size:.9rem;color:var(--stahl);text-align:right;white-space:nowrap}
+.konto-zahl b{color:var(--tinte);font-size:1.05rem}
+.konto-aktion{display:flex;gap:.4rem;align-items:center}
+.konto-aktion .knopf{padding:.3rem .65rem;font-size:.9rem}
+.neues-konto{font-size:.92rem}
+@media (max-width:760px){
+  .konto{grid-template-columns:1fr auto;padding-left:.9rem}
+  .konto-info{grid-column:1/-1;order:3}
 }
 
 /* Rechnungen */
@@ -166,10 +189,17 @@ aside{display:flex;flex-direction:column;gap:1.5rem}
 dialog{border:0;border-radius:var(--r);padding:0;width:min(30rem,calc(100vw - 2rem));box-shadow:0 20px 60px rgba(22,32,43,.35);
   border-top:.45rem solid var(--spurfarbe,var(--stahl))}
 dialog::backdrop{background:rgba(22,32,43,.45)}
-dialog form{padding:1.4rem 1.5rem 1.25rem;display:grid;gap:1rem}
+dialog form{padding:1.4rem 1.5rem 1.25rem;display:grid;grid-template-columns:minmax(0,1fr);gap:1rem}
+dialog{overflow-x:hidden}
 dialog h2{font-size:1.25rem}
 dialog .ort{margin:-.5rem 0 0;color:var(--stahl);font-size:.92rem}
 dialog label{display:grid;gap:.3rem;font-weight:600;font-size:.95rem}
+dialog .zweispaltig{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.9rem}
+@media (max-width:520px){dialog .zweispaltig{grid-template-columns:1fr}}
+dialog fieldset{border:0;margin:0;padding:0;display:grid;gap:.9rem}
+dialog legend{font-weight:700;margin-bottom:.4rem;color:var(--stahl);font-size:.9rem}
+dialog .haken{display:flex;flex-direction:row;align-items:center;gap:.5rem;font-weight:400}
+dialog input:not([type=checkbox]){width:100%;min-width:0}
 dialog input{padding:.55rem .7rem;border:1px solid var(--linie);border-radius:var(--r-klein);font-weight:400}
 dialog .feldhinweis{font-weight:400;font-size:.85rem;color:var(--stahl)}
 dialog .feldhinweis.ok{color:var(--ok)}
@@ -186,8 +216,9 @@ dialog .warnung{background:var(--warn-hell);color:#6B3F00;padding:.6rem .75rem;b
 <body>
 <header>
   <div class="marke">
+    <img class="logo" src="/solvares.png" alt="Solvares" width="75" height="32">
     <h1>Bill<span>Bot</span></h1>
-    <p data-t="untertitel">Rechnungen von DHL und UPS</p>
+    <p data-t="untertitel">Rechnungen von DHL, UPS und FedEx</p>
   </div>
   <button class="knopf haupt" id="alle-abrufen" type="button">
     <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10m0 0-4-4m4 4 4-4M4 16h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -246,15 +277,23 @@ dialog .warnung{background:var(--warn-hell);color:#6B3F00;padding:.6rem .75rem;b
     </section>
   </aside>
 </main>
-<dialog id="zugang-dialog" aria-labelledby="zugang-titel">
-  <form method="dialog" id="zugang-form">
-    <h2 id="zugang-titel"></h2>
-    <p class="ort" id="zugang-ort"></p>
-    <div id="zugang-felder" style="display:grid;gap:.9rem"></div>
+<dialog id="konto-dialog" aria-labelledby="konto-titel">
+  <form method="dialog" id="konto-form">
+    <h2 id="konto-titel"></h2>
+    <label><span data-t="k_name">Name des Kontos</span>
+      <input name="name" required maxlength="60" autocomplete="off" data-tp="k_name_bsp"></label>
+    <label><span data-t="k_ordner">Ablageordner</span>
+      <input name="ordner" autocomplete="off" spellcheck="false">
+      <span class="feldhinweis" data-t="k_ordner_h">Leer lassen für den Standardordner. Netzlaufwerke gehen, z. B. \\server\scan\UPS.</span></label>
+    <fieldset id="konto-zugang"><legend data-t="k_zugang">Zugangsdaten</legend>
+      <p class="ort" id="konto-ort"></p>
+      <div class="zweispaltig" id="konto-felder"></div>
+    </fieldset>
+    <label class="haken"><input type="checkbox" name="aktiv" checked> <span data-t="k_aktiv">Beim Abrufen aller Konten mitnehmen</span></label>
     <div class="reihe">
-      <button type="button" class="knopf leise" id="zugang-entfernen" data-t="z_entfernen">Gespeicherte entfernen</button>
-      <button type="button" class="knopf" id="zugang-abbrechen" data-t="z_abbrechen">Abbrechen</button>
-      <button type="submit" class="knopf haupt" id="zugang-speichern" data-t="z_speichern">Speichern</button>
+      <button type="button" class="knopf leise" id="konto-entfernen" data-t="k_entfernen">Konto entfernen</button>
+      <button type="button" class="knopf" id="konto-abbrechen" data-t="z_abbrechen">Abbrechen</button>
+      <button type="submit" class="knopf haupt" data-t="z_speichern">Speichern</button>
     </div>
   </form>
 </dialog>
@@ -264,7 +303,7 @@ dialog .warnung{background:var(--warn-hell);color:#6B3F00;padding:.6rem .75rem;b
 "use strict";
 const T = {
   de: {
-    untertitel:"Rechnungen von DHL und UPS", alle_abrufen:"Alle Portale abrufen", portale:"Portale",
+    untertitel:"Rechnungen von DHL, UPS und FedEx", alle_abrufen:"Alle Portale abrufen", portale:"Portale",
     demo_hinweis:"Demo mit dem eingebauten Test-Portal. Es werden keine echten Rechnungen geladen und nichts an LP2 übergeben.",
     lp2_nachholen:"An LP2 übergeben", rechnungen:"Rechnungen", suche_label:"Suche", suche:"Rechnungsnummer oder Dateiname",
     portal:"Portal", alle_portale:"Alle Portale", nur_offen:"Nur nicht an LP2 übergeben", sp_nummer:"Rechnung",
@@ -297,10 +336,19 @@ const T = {
     z_benutzer:"Benutzer oder E-Mail", z_passwort:"Passwort", z_hinterlegt:"Hinterlegt. Leer lassen, um es zu behalten.",
     z_fehlt:"Noch nicht hinterlegt.", z_env:"Kommt aus der Datei .env und hat dort Vorrang.",
     z_speichern:"Speichern", z_abbrechen:"Abbrechen", z_entfernen:"Gespeicherte entfernen",
-    z_gespeichert:n=>`Zugangsdaten für ${n} gespeichert`, z_entfernt:n=>`Zugangsdaten für ${n} entfernt`
+    z_gespeichert:n=>`Zugangsdaten für ${n} gespeichert`, z_entfernt:n=>`Zugangsdaten für ${n} entfernt`,
+    konten_n:n=>n===1?"1 Konto":`${n} Konten`, neues_konto:"Konto hinzufügen", k_bearbeiten:"Bearbeiten",
+    k_titel_neu:p=>`Neues Konto bei ${p}`, k_titel:(p,k)=>`${p}: ${k}`, k_name:"Name des Kontos", k_name_bsp:"z. B. Werk Süd oder Kundennr. 4711",
+    k_ordner:"Ablageordner", k_ordner_h:"Leer lassen für den Standardordner. Netzlaufwerke gehen auch, z. B. \\\\server\\scan\\UPS.",
+    k_zugang:"Zugangsdaten", k_aktiv:"Beim Abrufen aller Konten mitnehmen", k_entfernen:"Konto entfernen",
+    k_zugang_entfernen:"Zugangsdaten entfernen", k_gespeichert:k=>`Konto „${k}“ gespeichert`, k_entfernt:k=>`Konto „${k}“ entfernt`,
+    k_entfernen_frage:k=>`Konto „${k}“ wirklich entfernen? Die Zugangsdaten werden gelöscht, abgelegte Rechnungen bleiben.`,
+    k_standard:"Standard", k_aus:"nicht beim Abrufen aller Konten", k_keine_daten:"Dieses Portal braucht keine Zugangsdaten.",
+    m_bearbeiten:"Konto bearbeiten", m_bearbeiten_h:"Name, Zugangsdaten, Ablageordner",
+    abrufen_alle_konten:"Alle Konten abrufen", alle_konten:"alle Konten"
   },
   en: {
-    untertitel:"Invoices from DHL and UPS", alle_abrufen:"Fetch all portals", portale:"Portals",
+    untertitel:"Invoices from DHL, UPS and FedEx", alle_abrufen:"Fetch all portals", portale:"Portals",
     demo_hinweis:"Demo with the built-in test portal. No real invoices are fetched and nothing is sent to LP2.",
     lp2_nachholen:"Send to LP2", rechnungen:"Invoices", suche_label:"Search", suche:"Invoice number or file name",
     portal:"Portal", alle_portale:"All portals", nur_offen:"Only not yet sent to LP2", sp_nummer:"Invoice",
@@ -333,7 +381,16 @@ const T = {
     z_benutzer:"User name or email", z_passwort:"Password", z_hinterlegt:"Stored. Leave empty to keep it.",
     z_fehlt:"Not stored yet.", z_env:"Comes from the .env file, which takes precedence.",
     z_speichern:"Save", z_abbrechen:"Cancel", z_entfernen:"Remove stored",
-    z_gespeichert:n=>`Credentials for ${n} saved`, z_entfernt:n=>`Credentials for ${n} removed`
+    z_gespeichert:n=>`Credentials for ${n} saved`, z_entfernt:n=>`Credentials for ${n} removed`,
+    konten_n:n=>n===1?"1 account":`${n} accounts`, neues_konto:"Add account", k_bearbeiten:"Edit",
+    k_titel_neu:p=>`New ${p} account`, k_titel:(p,k)=>`${p}: ${k}`, k_name:"Account name", k_name_bsp:"e.g. Plant South or customer no. 4711",
+    k_ordner:"Folder", k_ordner_h:"Leave empty for the default folder. Network shares work too, e.g. \\\\server\\scan\\UPS.",
+    k_zugang:"Credentials", k_aktiv:"Include when fetching all accounts", k_entfernen:"Remove account",
+    k_zugang_entfernen:"Remove credentials", k_gespeichert:k=>`Account “${k}” saved`, k_entfernt:k=>`Account “${k}” removed`,
+    k_entfernen_frage:k=>`Remove account “${k}”? Its credentials are deleted; filed invoices stay.`,
+    k_standard:"Default", k_aus:"not included in fetch all", k_keine_daten:"This portal needs no credentials.",
+    m_bearbeiten:"Edit account", m_bearbeiten_h:"Name, credentials, folder",
+    abrufen_alle_konten:"Fetch all accounts", alle_konten:"all accounts"
   }
 };
 let sprache = "de";
@@ -379,39 +436,65 @@ const zeit = iso => {
   const uhr = d.toLocaleTimeString(sprache, {hour:"2-digit", minute:"2-digit"});
   return heute ? uhr : d.toLocaleDateString(sprache, {day:"2-digit", month:"2-digit", year: d.getFullYear()===jetzt.getFullYear() ? undefined : "2-digit"}) + " " + uhr;
 };
+const zielName = (ziel, portale) => {
+  if (!ziel) return "";
+  if (ziel === "alle") return t("alle");
+  const [pk, kid] = ziel.split(":"), p = portale.find(x => x.key === pk);
+  if (!p) return ziel;
+  const k = kid && p.konten.find(x => x.id === kid);
+  return k && (p.konten.length > 1 || !k.virtuell) ? `${p.name} ${kontoName(k)}` : p.name;
+};
+const kontoName = k => k.virtuell ? t("k_standard") : k.name;
 const aktionName = (a, p, portale) => {
-  const name = p === "alle" ? t("alle") : (portale.find(x => x.key === p)?.name || p || "");
+  const name = zielName(p, portale);
   return t("a_" + a) + (name && a !== "nachholen" ? " " + name : "");
 };
 
-function spurHtml(p, laeuftHier, sperre) {
-  const ll = p.letzter_lauf;
-  const fehlt = p.zugang_fehlt && !zustand.status.demo && p.aktiv
-    ? ` <button type="button" class="link-knopf" data-zugang="${esc(p.key)}">${esc(t("zugang_fehlt"))}</button>` : "";
-  const zuletzt = !p.aktiv ? t("abgeschaltet")
-    : ll ? `${t("zuletzt")} ${esc(zeit(ll.start))}, <span class="ergebnis-${ll.code===0?"ok":ll.code===3||ll.code===-1?"warn":"fehler"}">${esc(t("e_"+ll.ergebnis))}</span>`
-    : t("nie");
-  return `<article class="spur${p.aktiv?"":" aus"}${laeuftHier?" laeuft":""}" style="--spurfarbe:var(--spur-${esc(p.key)},var(--stahl))" data-portal="${esc(p.key)}">
-    <div class="spur-kopf"><h3>${esc(p.name)}</h3><div class="zuletzt">${zuletzt}${fehlt}</div></div>
-    <div class="laufband" data-band="${esc(p.key)}"><span class="leer">${esc(t("band_leer"))}</span></div>
-    <div class="spur-aktion">
-      <div class="zahl"><b>${p.rechnungen}</b><span>${esc(t("rechnungen_n", p.rechnungen))}</span>
-        ${p.lp2_offen && zustand.status.lp2_aktiv ? `<span class="offen" style="display:block">${esc(t("lp2_offen_n", p.lp2_offen))}</span>` : ""}</div>
-      <button class="knopf haupt" type="button" data-aktion="abrufen" data-portal="${esc(p.key)}" ${sperre||!p.aktiv?"disabled":""}>${esc(t("abrufen"))}</button>
+const PUNKTE = `<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="4" cy="10" r="1.7" fill="currentColor"/><circle cx="10" cy="10" r="1.7" fill="currentColor"/><circle cx="16" cy="10" r="1.7" fill="currentColor"/></svg>`;
+const ergebnisHtml = ll => ll ? `${t("zuletzt")} ${esc(zeit(ll.start))}, <span class="ergebnis-${ll.code===0?"ok":ll.code===3||ll.code===-1?"warn":"fehler"}">${esc(t("e_"+ll.ergebnis))}</span>` : t("nie");
+
+function kontoHtml(p, k, lauf, sperre) {
+  const demo = zustand.status.demo, ziel = `${p.key}:${k.id}`;
+  const laeuft = lauf && (lauf.portal === ziel || lauf.portal === p.key || lauf.portal === "alle" || (k.virtuell && lauf.portal === p.key));
+  const zustandText = !k.aktiv ? esc(t("k_aus"))
+    : k.zugang_fehlt && !demo ? `<button type="button" class="link-knopf" data-konto="${esc(ziel)}">${esc(t("zugang_fehlt"))}</button>`
+    : laeuft ? esc(t("laeuft")) : ergebnisHtml(k.letzter_lauf);
+  const gesperrt = sperre || !p.aktiv ? "disabled" : "";
+  return `<li class="konto${k.aktiv?"":" aus"}">
+    <div class="konto-name" title="${esc(kontoName(k))}">${esc(kontoName(k))}${k.benutzer ? `<small>${esc(k.benutzer)}</small>` : ""}</div>
+    <div class="konto-info"><span class="ordner" title="${esc(k.ordner)}">&lrm;${esc(k.ordner)}&lrm;</span>${zustandText}</div>
+    <div class="konto-zahl"><b>${k.rechnungen}</b> ${esc(t("rechnungen_n", k.rechnungen))}${k.lp2_offen ? `<br><span class="offen">${esc(t("lp2_offen_n", k.lp2_offen))}</span>` : ""}</div>
+    <div class="konto-aktion">
+      <button class="knopf" type="button" data-aktion="abrufen" data-portal="${esc(ziel)}" ${gesperrt}>${esc(t("abrufen"))}</button>
       <div class="mehr">
-        <button class="knopf" type="button" aria-haspopup="true" aria-expanded="false" data-mehr="${esc(p.key)}" aria-label="${esc(t("mehr"))} ${esc(p.name)}">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="4" cy="10" r="1.7" fill="currentColor"/><circle cx="10" cy="10" r="1.7" fill="currentColor"/><circle cx="16" cy="10" r="1.7" fill="currentColor"/></svg></button>
-        <div class="mehr-liste" hidden data-liste="${esc(p.key)}">
-          <button type="button" data-aktion="abrufen" data-sichtbar="1" data-portal="${esc(p.key)}" ${sperre||!p.aktiv?"disabled":""}><span>${esc(t("m_sichtbar"))}<small>${esc(t("m_sichtbar_h"))}</small></span></button>
-          ${zustand.status.demo ? "" : `
-          <button type="button" data-zugang="${esc(p.key)}"><span>${esc(t("m_zugang"))}<small>${esc(t("m_zugang_h"))}</small></span></button>
+        <button class="knopf" type="button" aria-haspopup="true" aria-expanded="false" data-mehr="${esc(ziel)}" aria-label="${esc(t("mehr"))} ${esc(p.name)} ${esc(kontoName(k))}">${PUNKTE}</button>
+        <div class="mehr-liste" hidden data-liste="${esc(ziel)}">
+          <button type="button" data-konto="${esc(ziel)}"><span>${esc(t("m_bearbeiten"))}<small>${esc(t("m_bearbeiten_h"))}</small></span></button>
           <hr>
-          <button type="button" data-aktion="anmelden" data-portal="${esc(p.key)}" ${sperre?"disabled":""}><span>${esc(t("m_anmelden"))}<small>${esc(t("m_anmelden_h"))}</small></span></button>
-          <button type="button" data-aktion="manuell" data-portal="${esc(p.key)}" ${sperre?"disabled":""}><span>${esc(t("m_manuell"))}<small>${esc(t("m_manuell_h"))}</small></span></button>
-          <button type="button" data-aktion="aufzeichnen" data-portal="${esc(p.key)}" ${sperre?"disabled":""}><span>${esc(t("m_aufzeichnen"))}<small>${esc(t("m_aufzeichnen_h"))}</small></span></button>`}
+          <button type="button" data-aktion="abrufen" data-sichtbar="1" data-portal="${esc(ziel)}" ${gesperrt}><span>${esc(t("m_sichtbar"))}<small>${esc(t("m_sichtbar_h"))}</small></span></button>
+          ${demo ? "" : `
+          <button type="button" data-aktion="anmelden" data-portal="${esc(ziel)}" ${sperre?"disabled":""}><span>${esc(t("m_anmelden"))}<small>${esc(t("m_anmelden_h"))}</small></span></button>
+          <button type="button" data-aktion="manuell" data-portal="${esc(ziel)}" ${sperre?"disabled":""}><span>${esc(t("m_manuell"))}<small>${esc(t("m_manuell_h"))}</small></span></button>
+          <button type="button" data-aktion="aufzeichnen" data-portal="${esc(ziel)}" ${sperre?"disabled":""}><span>${esc(t("m_aufzeichnen"))}<small>${esc(t("m_aufzeichnen_h"))}</small></span></button>`}
         </div>
       </div>
     </div>
+  </li>`;
+}
+
+function spurHtml(p, lauf, sperre) {
+  const laeuftHier = lauf && (lauf.portal === "alle" || String(lauf.portal).split(":")[0] === p.key);
+  const kopfText = !p.aktiv ? t("abgeschaltet") : `${esc(t("konten_n", p.konten.length))}<br>${ergebnisHtml(p.letzter_lauf)}`;
+  return `<article class="spur${p.aktiv?"":" aus"}${laeuftHier?" laeuft":""}" style="--spurfarbe:var(--spur-${esc(p.key)},var(--stahl))" data-portal="${esc(p.key)}">
+    <div class="spur-kopf"><h3>${esc(p.name)}</h3><div class="zuletzt">${kopfText}</div></div>
+    <div class="laufband" data-band="${esc(p.key)}"><span class="leer">${esc(t("band_leer"))}</span></div>
+    <div class="spur-aktion">
+      <div class="zahl"><b>${p.rechnungen}</b><span>${esc(t("rechnungen_n", p.rechnungen))}</span></div>
+      <button class="knopf haupt" type="button" data-aktion="abrufen" data-portal="${esc(p.key)}" ${sperre||!p.aktiv?"disabled":""}
+        title="${esc(t("abrufen_alle_konten"))}">${esc(t("abrufen"))}</button>
+      <button class="knopf leise neues-konto" type="button" data-neues-konto="${esc(p.key)}">+ ${esc(t("neues_konto"))}</button>
+    </div>
+    <ul class="kontenliste">${p.konten.map(k => kontoHtml(p, k, lauf, sperre)).join("")}</ul>
   </article>`;
 }
 
@@ -427,19 +510,24 @@ function zeichneStatus(s) {
   alle.hidden = s.demo && s.portale.length === 1;
 
   // Band nur neu zeichnen, wenn sich etwas geändert hat (Fokus bleibt sonst erhalten)
-  const signatur = JSON.stringify([sprache, s.portale, lauf && [lauf.nr, lauf.portal], s.lp2_aktiv, s.demo]);
+  const signatur = JSON.stringify([sprache, s.portale, lauf && [lauf.nr, lauf.portal, lauf.laeuft], s.lp2_aktiv, s.demo]);
   if (signatur !== zustand.bandSignatur) {
     zustand.bandSignatur = signatur;
     const offen = zustand.offenesMenue, fokus = document.activeElement?.closest?.("#band") ? document.activeElement : null;
-    const fokusSel = fokus ? (fokus.dataset.mehr ? `[data-mehr="${fokus.dataset.mehr}"]` : fokus.dataset.aktion ? `[data-aktion="${fokus.dataset.aktion}"][data-portal="${fokus.dataset.portal}"]${fokus.dataset.sichtbar?'[data-sichtbar="1"]':':not([data-sichtbar])'}` : null) : null;
-    $("#band").innerHTML = s.portale.map(p => spurHtml(p, lauf && (lauf.portal === p.key || lauf.portal === "alle"), !!lauf)).join("");
+    const fokusSel = fokus ? (fokus.dataset.mehr ? `[data-mehr="${CSS.escape(fokus.dataset.mehr)}"]` : fokus.dataset.aktion ? `[data-aktion="${fokus.dataset.aktion}"][data-portal="${CSS.escape(fokus.dataset.portal)}"]${fokus.dataset.sichtbar?'[data-sichtbar="1"]':':not([data-sichtbar])'}` : fokus.dataset.neuesKonto ? `[data-neues-konto="${CSS.escape(fokus.dataset.neuesKonto)}"]` : null) : null;
+    $("#band").innerHTML = s.portale.map(p => spurHtml(p, lauf, !!lauf)).join("");
     if (offen) oeffneMenue(offen, false);
     if (fokusSel) document.querySelector(fokusSel)?.focus();
     fuelleBaender();
   }
 
   const sel = $("#filter-portal"), wert = sel.value;
-  sel.innerHTML = `<option value="">${esc(t("alle_portale"))}</option>` + s.portale.map(p => `<option value="${esc(p.key)}">${esc(p.name)}</option>`).join("");
+  sel.innerHTML = `<option value="">${esc(t("alle_portale"))}</option>` + s.portale.map(p =>
+    p.konten.length > 1 || !p.konten[0].virtuell
+      ? `<optgroup label="${esc(p.name)}"><option value="${esc(p.key)}">${esc(p.name)}, ${esc(t("alle_konten"))}</option>` +
+        p.konten.map(k => `<option value="${esc(p.key)}:${esc(k.id)}">${esc(p.name)}, ${esc(kontoName(k))}</option>`).join("") + "</optgroup>"
+      : `<option value="${esc(p.key)}">${esc(p.name)}</option>`).join("");
+  if (wert && ![...sel.options].some(o => o.value === wert)) { sel.value = ""; ladeRechnungen(); }
   sel.value = wert;
 
   $("#verlauf").innerHTML = s.verlauf.length ? s.verlauf.slice(0, 8).map(v =>
@@ -478,7 +566,7 @@ async function ladeRechnungen() {
   const portale = zustand.status?.portale || [];
   $("#liste").innerHTML = daten.map(r => `<tr>
     <td class="nr">${esc(r.rechnungsnr)}</td>
-    <td class="nur-breit"><span class="portal-punkt" style="--spurfarbe:var(--spur-${esc(r.portal)},var(--stahl))"></span>${esc(portale.find(p=>p.key===r.portal)?.name || r.name)}</td>
+    <td class="nur-breit"><span class="portal-punkt" style="--spurfarbe:var(--spur-${esc(r.portal)},var(--stahl))"></span>${esc(portale.find(p=>p.key===r.portal)?.name || r.name)}${r.konto !== "standard" ? `<br><small style="color:var(--stahl)">${esc(r.konto_name)}</small>` : ""}</td>
     <td><span class="typ">${esc(r.typ)}</span> ${esc(r.datei)}${r.vorhanden?"":` <span class="fehlt">${esc(t("datei_fehlt"))}</span>`}</td>
     <td class="nur-breit">${esc(zeit(r.geladen_am))}</td>
     <td><span class="marke-lp2 ${esc(r.lp2)}" title="${esc(r.lp2_fehler||"")}">${esc(t("lp2_"+r.lp2))}</span></td>
@@ -506,8 +594,10 @@ function schliesseMenue() {
 document.addEventListener("click", e => {
   const mehr = e.target.closest("[data-mehr]");
   if (mehr) { const offen = zustand.offenesMenue === mehr.dataset.mehr; schliesseMenue(); if (!offen) oeffneMenue(mehr.dataset.mehr); return; }
-  const zk = e.target.closest("[data-zugang]");
-  if (zk) { schliesseMenue(); zeigeZugang(zk.dataset.zugang); return; }
+  const kk = e.target.closest("[data-konto]");
+  if (kk) { schliesseMenue(); const [pk, kid] = kk.dataset.konto.split(":"); zeigeKonto(pk, kid); return; }
+  const nk = e.target.closest("[data-neues-konto]");
+  if (nk) { schliesseMenue(); zeigeKonto(nk.dataset.neuesKonto, null); return; }
   const knopf = e.target.closest("[data-aktion]");
   if (knopf && !knopf.disabled) { schliesseMenue(); starte(knopf.dataset.aktion, knopf.dataset.portal, knopf.dataset.sichtbar === "1"); return; }
   if (!e.target.closest(".mehr-liste")) schliesseMenue();
@@ -517,54 +607,58 @@ $("#alle-abrufen").addEventListener("click", () => starte("abrufen", zustand.sta
 $("#lp2-nachholen").addEventListener("click", () => starte("nachholen", null, false));
 $("#stopp").addEventListener("click", async () => { try { await api("/api/stop", {}); } catch(e) { meldung(e.message, true); } });
 
-/* Zugangsdaten */
-let zugangPortal = null;
-async function zeigeZugang(key) {
+/* Konto anlegen und bearbeiten */
+let dialogKonto = null;   // {portal, konto, virtuell, name}
+async function zeigeKonto(portal, kontoId) {
   let d;
-  try { d = await api("/api/zugang?portal=" + encodeURIComponent(key)); } catch(e) { meldung(e.message, true); return; }
-  zugangPortal = key;
-  const p = zustand.status.portale.find(x => x.key === key), dlg = $("#zugang-dialog");
-  dlg.style.setProperty("--spurfarbe", `var(--spur-${key},var(--stahl))`);
-  $("#zugang-titel").textContent = t("z_titel", p?.name || key);
-  $("#zugang-ort").textContent = d.tresor ? t("z_ort", d.tresor) : "";
-  const felder = $("#zugang-felder");
-  if (!d.tresor) {
-    felder.innerHTML = `<p class="warnung">${esc(t("z_kein_tresor"))}</p>`;
-  } else {
-    felder.innerHTML = d.felder.map((f, i) => {
-      const pw = f.art === "passwort";
-      const hinweis = f.quelle === "env" ? t("z_env") : f.quelle ? (pw ? t("z_hinterlegt") : "") : t("z_fehlt");
-      return `<label>${esc(t(pw ? "z_passwort" : "z_benutzer"))}
-        <input name="${esc(f.name)}" type="${pw ? "password" : "text"}" autocomplete="${pw ? "new-password" : "off"}"
-          spellcheck="false" value="${pw ? "" : esc(f.quelle === "tresor" ? f.wert : "")}"
-          placeholder="${pw && f.quelle ? "••••••••" : ""}" ${f.quelle === "env" ? "disabled" : ""}>
-        ${hinweis ? `<span class="feldhinweis${f.quelle && !pw ? "" : f.quelle ? " ok" : ""}">${esc(hinweis)}</span>` : ""}</label>`;
-    }).join("");
-  }
-  $("#zugang-speichern").hidden = !d.tresor;
-  $("#zugang-entfernen").hidden = !d.tresor || !d.felder.some(f => f.quelle === "tresor");
+  try { d = await api(`/api/konto?portal=${encodeURIComponent(portal)}${kontoId ? "&konto=" + encodeURIComponent(kontoId) : ""}`); }
+  catch(e) { meldung(e.message, true); return; }
+  const p = zustand.status.portale.find(x => x.key === portal), k = d.konto, f = $("#konto-form"), dlg = $("#konto-dialog");
+  dialogKonto = {portal, konto: k?.id || null, virtuell: !!k?.virtuell, name: k ? kontoName(k) : ""};
+  dlg.style.setProperty("--spurfarbe", `var(--spur-${portal},var(--stahl))`);
+  $("#konto-titel").textContent = k ? t("k_titel", p.name, kontoName(k)) : t("k_titel_neu", p.name);
+  f.elements.name.value = k ? (k.virtuell ? kontoName(k) : k.name) : "";
+  f.elements.ordner.value = k && p.konten.find(x => x.id === k.id)?.ordner_eigen ? k.ordner : "";
+  f.elements.ordner.placeholder = k ? d.ordner : d.ordner_vorgabe;
+  f.elements.aktiv.checked = k ? k.aktiv : true;
+  const felder = $("#konto-felder");
+  $("#konto-ort").textContent = !d.felder.length ? t("k_keine_daten") : d.tresor ? t("z_ort", d.tresor) : t("z_kein_tresor");
+  felder.innerHTML = !d.tresor ? "" : d.felder.map(x => {
+    const pw = x.art === "passwort";
+    const hinweis = x.quelle === "env" ? t("z_env") : x.quelle ? (pw ? t("z_hinterlegt") : "") : (k ? t("z_fehlt") : "");
+    return `<label>${esc(t(pw ? "z_passwort" : "z_benutzer"))}
+      <input name="z_${esc(x.name)}" data-variable="${esc(x.name)}" type="${pw ? "password" : "text"}" autocomplete="${pw ? "new-password" : "off"}"
+        spellcheck="false" value="${pw ? "" : esc(x.quelle === "tresor" ? x.wert : "")}"
+        placeholder="${pw && x.quelle ? "••••••••" : ""}" ${x.quelle === "env" ? "disabled" : ""}>
+      ${hinweis ? `<span class="feldhinweis${x.quelle && pw ? " ok" : ""}">${esc(hinweis)}</span>` : ""}</label>`;
+  }).join("");
+  const entf = $("#konto-entfernen");
+  entf.hidden = !k || (k.virtuell && !d.felder.some(x => x.quelle === "tresor"));
+  entf.textContent = k?.virtuell ? t("k_zugang_entfernen") : t("k_entfernen");
   dlg.showModal();
-  felder.querySelector("input:not(:disabled)")?.focus();
+  (k ? felder.querySelector("input:not(:disabled)") : f.elements.name)?.focus();
 }
-$("#zugang-abbrechen").addEventListener("click", () => $("#zugang-dialog").close());
-$("#zugang-form").addEventListener("submit", async e => {
+$("#konto-abbrechen").addEventListener("click", () => $("#konto-dialog").close());
+$("#konto-form").addEventListener("submit", async e => {
   e.preventDefault();
-  const werte = {};
-  $("#zugang-felder").querySelectorAll("input:not(:disabled)").forEach(i => { if (i.value) werte[i.name] = i.value; });
-  const name = zustand.status.portale.find(x => x.key === zugangPortal)?.name || zugangPortal;
+  const f = e.target, werte = {};
+  $("#konto-felder").querySelectorAll("input[data-variable]:not(:disabled)").forEach(i => { if (i.value) werte[i.dataset.variable] = i.value; });
+  const name = f.elements.name.value.trim();
   try {
-    await api("/api/zugang", {portal: zugangPortal, werte});
-    $("#zugang-dialog").close(); meldung(t("z_gespeichert", name)); aktualisiere(false);
+    await api("/api/konto", {portal: dialogKonto.portal, konto: dialogKonto.konto, name, ordner: f.elements.ordner.value.trim(),
+                             aktiv: f.elements.aktiv.checked, werte});
+    $("#konto-dialog").close(); meldung(t("k_gespeichert", name)); aktualisiere(false);
   } catch(err) { meldung(err.message, true); }
 });
-$("#zugang-entfernen").addEventListener("click", async () => {
-  const name = zustand.status.portale.find(x => x.key === zugangPortal)?.name || zugangPortal;
+$("#konto-entfernen").addEventListener("click", async () => {
+  const {portal, konto, virtuell, name} = dialogKonto;
+  if (!virtuell && !window.confirm(t("k_entfernen_frage", name))) return;
   try {
-    await api("/api/zugang/entfernen", {portal: zugangPortal});
-    $("#zugang-dialog").close(); meldung(t("z_entfernt", name)); aktualisiere(false);
+    await api("/api/konto/entfernen", {portal, konto});
+    $("#konto-dialog").close(); meldung(virtuell ? t("z_entfernt", name) : t("k_entfernt", name)); aktualisiere(false);
   } catch(err) { meldung(err.message, true); }
 });
-$("#zugang-dialog").addEventListener("close", () => { $("#zugang-felder").innerHTML = ""; });
+$("#konto-dialog").addEventListener("close", () => { $("#konto-felder").innerHTML = ""; });
 
 async function starte(aktion, portal, sichtbar) {
   try {

@@ -189,9 +189,11 @@ def test_lp2_sql_und_parameter():
 
 def test_echte_portalvorlagen_sind_gueltig():
     k = rechnungsabruf.lade_konfig(HIER.parent / "portale.yaml")
-    assert set(k["portale"]) == {"ups", "dhl_express", "dhl_paket", "dhl_freight"}
+    assert set(k["portale"]) == {"ups", "dhl_express", "dhl_paket", "dhl_freight", "fedex"}
+    import zugang
     for name, pk in k["portale"].items():
         assert pk["anmeldung"]["angemeldet_wenn"] and pk["liste"]["downloads"], name
+        assert zugang.variablen(pk) == ["BENUTZER", "PASSWORT"], name
 
 
 def test_sicherer_dateiname():

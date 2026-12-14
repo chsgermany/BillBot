@@ -1,12 +1,17 @@
-"""Zugangsdaten für die Portale.
+"""Zugangsdaten für die Portale, je Kundenkonto.
 
-Reihenfolge beim Lesen einer Variable wie UPS_PASSWORT:
-  1. Umgebungsvariable bzw. .env, wenn dort ein Wert steht
-  2. Passwortspeicher des Betriebssystems (Windows: Anmeldeinformationsverwaltung,
-     macOS: Schlüsselbund), Dienstname "BillBot"
+In portale.yaml stehen Platzhalter wie ${BENUTZER} und ${PASSWORT}. Beim Abruf eines
+Kontos (Portal p, Konto k) sucht BillBot den Wert in dieser Reihenfolge:
 
-Gespeichert wird nur im Passwortspeicher, nie in einer Datei. Passwörter werden
-von hier aus nie zurückgegeben, nur ob eines hinterlegt ist.
+  1. Umgebungsvariable bzw. .env  P_K_NAME        z. B. UPS_WERK2_PASSWORT
+  2. Passwortspeicher             "p:k:NAME"      z. B. ups:werk2:PASSWORT
+  3. nur Standardkonto:           P_NAME aus .env bzw. Passwortspeicher (bisherige Namen,
+                                  z. B. UPS_BENUTZER)
+  4. NAME selbst aus .env bzw. Passwortspeicher (für eigene Platzhalter)
+
+Leere Werte zählen nicht. Gespeichert wird nur im Passwortspeicher des Betriebssystems
+(Windows: Anmeldeinformationsverwaltung, macOS: Schlüsselbund, Dienst "BillBot"), nie in
+einer Datei. Passwörter gibt dieses Modul nie an die Oberfläche zurück.
 """
 from __future__ import annotations
 
@@ -15,6 +20,7 @@ import re
 import sys
 
 DIENST = "BillBot"
+STANDARD = "standard"
 _VAR = re.compile(r"\$\{([A-Za-z0-9_]+)\}")
 
 
@@ -47,57 +53,78 @@ def ist_passwort(name: str) -> bool:
     return bool(re.search(r"PASS|KENNWORT|SECRET|TOKEN|KEY", name, re.I))
 
 
-def holen(name: str) -> str | None:
+def _env_name(*teile: str) -> str:
+    return "_".join(re.sub(r"[^A-Za-z0-9]+", "_", t).upper() for t in teile)
+
+
+def _env(name: str) -> str | None:
     wert = os.environ.get(name)
-    if wert and wert.strip():
-        return wert
+    return wert if wert and wert.strip() else None
+
+
+def _aus_tresor(schluessel: str) -> str | None:
     k = _tresor()
-    if k:
-        try:
-            wert = k.get_password(DIENST, name)
-        except Exception:
-            wert = None
+    if not k:
+        return None
+    try:
+        return k.get_password(DIENST, schluessel) or None
+    except Exception:
+        return None
+
+
+def _kandidaten(name: str, portal: str | None, konto: str | None) -> list[tuple[str, str]]:
+    """(art, schlüssel) in Suchreihenfolge; art ist 'env' oder 'tresor'."""
+    k: list[tuple[str, str]] = []
+    if portal and konto:
+        k += [("env", _env_name(portal, konto, name)), ("tresor", f"{portal}:{konto}:{name}")]
+        if konto == STANDARD:
+            k += [("env", _env_name(portal, name)), ("tresor", _env_name(portal, name))]
+    k += [("env", name), ("tresor", name)]
+    return k
+
+
+def _suchen(name, portal, konto) -> tuple[str | None, str | None]:
+    for art, schluessel in _kandidaten(name, portal, konto):
+        wert = _env(schluessel) if art == "env" else _aus_tresor(schluessel)
         if wert:
-            return wert
-    return None
+            return wert, art
+    return None, None
 
 
-def quelle(name: str) -> str | None:
+def holen(name: str, portal: str | None = None, konto: str | None = None) -> str | None:
+    return _suchen(name, portal, konto)[0]
+
+
+def quelle(name: str, portal: str | None = None, konto: str | None = None) -> str | None:
     """'env', 'tresor' oder None – woher der Wert käme."""
-    wert = os.environ.get(name)
-    if wert and wert.strip():
-        return "env"
-    k = _tresor()
-    if k:
-        try:
-            if k.get_password(DIENST, name):
-                return "tresor"
-        except Exception:
-            pass
-    return None
+    return _suchen(name, portal, konto)[1]
 
 
-def speichern(name: str, wert: str) -> None:
+def speichern(name: str, wert: str, portal: str | None = None, konto: str | None = None) -> None:
     k = _tresor()
     if not k:
         raise RuntimeError("Kein Passwortspeicher verfügbar – Zugangsdaten bitte in .env eintragen")
     if not re.fullmatch(r"[A-Za-z0-9_]+", name):
         raise ValueError("Ungültiger Name")
-    k.set_password(DIENST, name, wert)
+    k.set_password(DIENST, f"{portal}:{konto}:{name}" if portal and konto else name, wert)
 
 
-def loeschen(name: str) -> None:
+def loeschen(name: str, portal: str | None = None, konto: str | None = None) -> None:
+    """Entfernt die gespeicherten Werte dieses Kontos (beim Standardkonto auch die alten Namen)."""
     k = _tresor()
     if not k:
         return
-    try:
-        k.delete_password(DIENST, name)
-    except Exception:
-        pass  # war nicht gespeichert
+    for art, schluessel in _kandidaten(name, portal, konto):
+        if art != "tresor" or (portal and schluessel == name):
+            continue  # globale Einträge gehören nicht zu einem Konto
+        try:
+            k.delete_password(DIENST, schluessel)
+        except Exception:
+            pass
 
 
 def variablen(portal_konfig: dict) -> list[str]:
-    """Alle ${VAR} aus Anmeldung und Start-URL eines Portals, in Reihenfolge."""
+    """Alle ${VAR} aus Start-URL, Anmeldung und Weg zur Liste eines Portals, in Reihenfolge."""
     gefunden: list[str] = []
 
     def durchsuche(x):
@@ -118,12 +145,12 @@ def variablen(portal_konfig: dict) -> list[str]:
     return gefunden
 
 
-def uebersicht(portal_konfig: dict) -> list[dict]:
+def uebersicht(portal_konfig: dict, portal: str | None = None, konto: str | None = None) -> list[dict]:
     """Für die Oberfläche: Name, Art, Woher, und beim Benutzer den Wert (Passwort nie)."""
     ergebnis = []
     for name in variablen(portal_konfig):
-        q = quelle(name)
+        wert, q = _suchen(name, portal, konto)
         pw = ist_passwort(name)
         ergebnis.append(dict(name=name, art="passwort" if pw else "benutzer", quelle=q,
-                             wert=None if pw or not q else holen(name)))
+                             wert=None if pw else wert))
     return ergebnis

@@ -31,6 +31,8 @@ from urllib.parse import parse_qs, unquote, urlparse
 HIER = Path(__file__).resolve().parent
 sys.path.insert(0, str(HIER))
 
+import billbot  # noqa: E402
+import konten  # noqa: E402
 import zugang  # noqa: E402
 from billbot import KonfigFehler, lade_env_datei, lade_konfig  # noqa: E402
 
@@ -39,6 +41,7 @@ NAMEN = {
     "dhl_express": "DHL Express",
     "dhl_paket": "DHL Paket",
     "dhl_freight": "DHL Freight",
+    "fedex": "FedEx",
     "demo": "Test-Portal",
 }
 AKTIONEN = {"abrufen", "anmelden", "manuell", "aufzeichnen", "nachholen"}
@@ -101,59 +104,80 @@ class BillBotWeb:
         return con
 
     def status(self) -> dict:
-        zahlen: dict[str, dict] = {}
-        lp2_offen = 0
+        lp2_aktiv = bool(self.konfig["lp2"].get("aktiv"))
+        zahlen: dict[tuple[str, str], dict] = {}
         con = self._db()
         if con:
             try:
                 for r in con.execute(
-                        "SELECT portal, COUNT(*) n, COUNT(DISTINCT rechnungsnr) r, MAX(geladen_am) zuletzt,"
-                        " SUM(CASE WHEN lp2_ok=0 THEN 1 ELSE 0 END) offen FROM geladen GROUP BY portal"):
-                    offen = r["offen"] if self.konfig["lp2"].get("aktiv") else 0
-                    zahlen[r["portal"]] = dict(dateien=r["n"], rechnungen=r["r"], zuletzt=r["zuletzt"],
-                                               lp2_offen=offen)
-                    lp2_offen += offen
+                        "SELECT portal, konto, COUNT(*) n, COUNT(DISTINCT rechnungsnr) r, MAX(geladen_am) zuletzt,"
+                        " SUM(CASE WHEN lp2_ok=0 THEN 1 ELSE 0 END) offen FROM geladen GROUP BY portal, konto"):
+                    zahlen[(r["portal"], r["konto"])] = dict(
+                        dateien=r["n"], rechnungen=r["r"], zuletzt=r["zuletzt"],
+                        lp2_offen=r["offen"] if lp2_aktiv else 0)
             finally:
                 con.close()
         verlauf = self.verlauf()
-        portale = []
+        leer = dict(dateien=0, rechnungen=0, zuletzt=None, lp2_offen=0)
+        portale, lp2_offen = [], 0
         for key, pk in self.konfig["portale"].items():
-            letzter = next((v for v in verlauf if v.get("portal") in (key, "alle")
-                            and v.get("aktion") == "abrufen"), None)
-            zugaenge = zugang.uebersicht(pk)
+            kontenliste = []
+            for k in konten.liste(self.konfig, key):
+                kennung = key if k["id"] == konten.STANDARD else f"{key}:{k['id']}"
+                letzter = next((v for v in verlauf if v.get("aktion") == "abrufen"
+                                and v.get("portal") in (kennung, f"{key}:{k['id']}", key, "alle")), None)
+                zugaenge = zugang.uebersicht(pk, key, k["id"])
+                z = zahlen.get((key, k["id"]), leer)
+                lp2_offen += z["lp2_offen"]
+                kontenliste.append(dict(
+                    id=k["id"], name=k["name"], aktiv=k["aktiv"], virtuell=k["virtuell"], kennung=f"{key}:{k['id']}",
+                    ordner=str(konten.ablage_ordner(self.konfig, key, k)), ordner_eigen=bool(k["ordner"]),
+                    zugang_noetig=bool(zugaenge), zugang_fehlt=any(x["quelle"] is None for x in zugaenge),
+                    benutzer=next((x["wert"] for x in zugaenge if x["art"] == "benutzer"), None),
+                    letzter_lauf=letzter, **z))
+            letzter = next((v for v in verlauf if v.get("aktion") == "abrufen"
+                            and str(v.get("portal", "")).split(":")[0] in (key, "alle")), None)
             portale.append(dict(
                 key=key, name=NAMEN.get(key, key), aktiv=pk.get("aktiv", True),
-                zugang_noetig=bool(zugaenge), zugang_fehlt=any(z["quelle"] is None for z in zugaenge),
                 quelle=pk.get("quelle", key.upper()), start_url=pk.get("start_url"),
-                **zahlen.get(key, dict(dateien=0, rechnungen=0, zuletzt=None, lp2_offen=0)),
-                letzter_lauf=letzter))
+                konten=kontenliste, letzter_lauf=letzter,
+                rechnungen=sum(k["rechnungen"] for k in kontenliste),
+                dateien=sum(k["dateien"] for k in kontenliste),
+                lp2_offen=sum(k["lp2_offen"] for k in kontenliste)))
         with self.sperre:
             lauf = self.lauf.info() if self.lauf else None
-        return dict(demo=self.demo, portale=portale, tresor=zugang.tresor_name(), lauf=lauf, lp2_aktiv=bool(self.konfig["lp2"].get("aktiv")),
+        return dict(demo=self.demo, portale=portale, tresor=zugang.tresor_name(), lauf=lauf, lp2_aktiv=lp2_aktiv,
                     lp2_offen=lp2_offen, ablage=str(self.konfig["ablage_ordner"]), verlauf=verlauf[:15])
 
     def rechnungen(self, q: str = "", portal: str = "", nur_lp2_offen: bool = False, limit: int = 500) -> list[dict]:
         con = self._db()
         if not con:
             return []
-        sql = "SELECT rowid id, portal, rechnungsnr, datei, geladen_am, lp2_ok, lp2_fehler FROM geladen WHERE 1=1"
+        sql = ("SELECT rowid id, portal, konto, rechnungsnr, datei, geladen_am, lp2_ok, lp2_fehler"
+               " FROM geladen WHERE 1=1")
         werte: list = []
         if q:
             sql += " AND (rechnungsnr LIKE ? OR datei LIKE ?)"
             werte += [f"%{q}%", f"%{q}%"]
         if portal:
+            p_, _, k_ = portal.partition(":")
             sql += " AND portal=?"
-            werte.append(portal)
+            werte.append(p_)
+            if k_:
+                sql += " AND konto=?"
+                werte.append(k_)
         if nur_lp2_offen:
             sql += " AND lp2_ok=0"
         sql += " ORDER BY geladen_am DESC, rechnungsnr DESC LIMIT ?"
         werte.append(min(max(limit, 1), 2000))
+        namen = {(p_, k["id"]): k["name"] for p_ in self.konfig["portale"] for k in konten.liste(self.konfig, p_)}
         try:
             ergebnis = []
             for r in con.execute(sql, werte):
                 p = Path(r["datei"])
                 ergebnis.append(dict(
                     id=r["id"], portal=r["portal"], name=NAMEN.get(r["portal"], r["portal"]),
+                    konto=r["konto"], konto_name=namen.get((r["portal"], r["konto"]), r["konto"]),
                     rechnungsnr=r["rechnungsnr"], datei=p.name, typ=p.suffix.lstrip(".").upper(),
                     geladen_am=r["geladen_am"], vorhanden=p.exists(),
                     lp2=("aus" if not self.konfig["lp2"].get("aktiv") else ("ok" if r["lp2_ok"] else "offen")),
@@ -173,49 +197,82 @@ class BillBotWeb:
         if not r:
             return None
         p = Path(r["datei"]).resolve()
-        ablage = self.konfig["ablage_ordner"].resolve()
-        # nur Dateien aus der Ablage ausliefern
-        if ablage not in p.parents or not p.is_file():
+        # nur Dateien aus der Ablage bzw. den Ordnern der Konten ausliefern
+        erlaubt = {o.resolve() for o in konten.alle_ordner(self.konfig)}
+        if not p.is_file() or not any(o in p.parents for o in erlaubt):
             return None
         return p
 
-    # ------------------------------------------------------------ Zugangsdaten
+    # ------------------------------------------------------------ Konten
     def _portal(self, portal: str) -> dict:
         if portal not in self.konfig["portale"]:
             raise ValueError("Portal unbekannt")
         return self.konfig["portale"][portal]
 
-    def zugang_lesen(self, portal: str) -> dict:
-        return dict(portal=portal, tresor=zugang.tresor_name(), felder=zugang.uebersicht(self._portal(portal)))
+    def konto_lesen(self, portal: str, konto_id: str | None) -> dict:
+        pk = self._portal(portal)
+        k = konten.finden(self.konfig, portal, konto_id) if konto_id else None
+        if konto_id and not k:
+            raise ValueError("Konto nicht gefunden")
+        # Für ein neues Konto zeigt die Oberfläche den vorgeschlagenen Ordner an
+        vorgabe = str(self.konfig["ablage_ordner"] / portal / ("<konto>" if not k or k["id"] != konten.STANDARD else ""))
+        return dict(portal=portal, tresor=zugang.tresor_name(), konto=k,
+                    ordner=str(konten.ablage_ordner(self.konfig, portal, k)) if k else None,
+                    ordner_vorgabe=vorgabe.rstrip("\\/"),
+                    felder=zugang.uebersicht(pk, portal, k["id"]) if k else
+                    [dict(name=n, art="passwort" if zugang.ist_passwort(n) else "benutzer", quelle=None, wert=None)
+                     for n in zugang.variablen(pk)])
 
-    def zugang_speichern(self, portal: str, werte: dict) -> dict:
-        erlaubt = set(zugang.variablen(self._portal(portal)))
+    def konto_speichern(self, portal: str, konto_id: str | None, name: str, ordner: str | None,
+                        aktiv: bool, werte: dict | None) -> dict:
+        pk = self._portal(portal)
+        werte = werte or {}
+        erlaubt = set(zugang.variablen(pk))
         if not isinstance(werte, dict) or not set(werte) <= erlaubt:
             raise ValueError("Unbekanntes Feld")
-        for name, wert in werte.items():
+        if any(isinstance(v, str) and v.strip() for v in werte.values()) and not zugang.tresor_name():
+            raise RuntimeError("Kein Passwortspeicher verfügbar – Zugangsdaten bitte in .env eintragen")
+        # Ordner vor dem Speichern prüfen
+        probe = dict(id=konto_id or "neu", ordner=(ordner or "").strip() or None)
+        if probe["ordner"] or konto_id:
+            fehler = konten.ordner_pruefen(self.konfig, portal, probe if probe["ordner"] else
+                                           konten.finden(self.konfig, portal, konto_id) or probe)
+            if fehler:
+                raise ValueError(fehler)
+        k = konten.speichern(self.konfig, portal, konto_id, name, ordner, aktiv)
+        for n, wert in werte.items():
             if isinstance(wert, str) and wert.strip():
-                zugang.speichern(name, wert if zugang.ist_passwort(name) else wert.strip())
-        return self.zugang_lesen(portal)
+                zugang.speichern(n, wert if zugang.ist_passwort(n) else wert.strip(), portal, k["id"])
+        return self.konto_lesen(portal, k["id"])
 
-    def zugang_entfernen(self, portal: str) -> dict:
-        for name in zugang.variablen(self._portal(portal)):
-            zugang.loeschen(name)
-        return self.zugang_lesen(portal)
+    def konto_entfernen(self, portal: str, konto_id: str) -> dict:
+        pk = self._portal(portal)
+        if not konten.finden(self.konfig, portal, konto_id):
+            raise ValueError("Konto nicht gefunden")
+        for n in zugang.variablen(pk):
+            zugang.loeschen(n, portal, konto_id)
+        konten.entfernen(self.konfig, portal, konto_id)
+        return dict(portal=portal, entfernt=konto_id)
 
     # ------------------------------------------------------------ Läufe
     def starten(self, aktion: str, portal: str | None, sichtbar: bool, seit_tagen: int | None) -> dict:
         if aktion not in AKTIONEN:
             raise ValueError(f"Unbekannte Aktion {aktion}")
         if aktion != "nachholen":
-            if not portal or (portal != "alle" and portal not in self.konfig["portale"]):
+            if not portal:
                 raise ValueError("Bitte ein Portal wählen")
             if portal == "alle" and aktion != "abrufen":
                 raise ValueError("„Alle“ gibt es nur beim Abrufen")
+            try:
+                if not billbot.ziele_waehlen(self.konfig, portal, nur_aktive=False):
+                    raise ValueError("Kein Konto gefunden")
+            except billbot.KonfigFehler as e:
+                raise ValueError(str(e))
         befehl = [sys.executable, "-u", str(HIER / "billbot.py")]
         if self.demo:
             if aktion != "abrufen":
                 raise ValueError("In der Demo gibt es nur das Abrufen")
-            befehl += ["--demo"]
+            befehl += ["--demo", "--abrufen", portal]
         else:
             befehl += ["--konfig", str(self.konfig_datei)]
             befehl += ["--nachholen"] if aktion == "nachholen" else [f"--{aktion}", portal]
@@ -312,11 +369,19 @@ def handler_fuer(app: BillBotWeb):
             elif u.path == "/api/rechnungen":
                 self._json(app.rechnungen(q.get("q", "").strip(), q.get("portal", ""),
                                           q.get("lp2") == "offen", int(q.get("limit", 500) or 500)))
-            elif u.path == "/api/zugang":
+            elif u.path == "/api/konto":
                 try:
-                    self._json(app.zugang_lesen(q.get("portal", "")))
+                    self._json(app.konto_lesen(q.get("portal", ""), q.get("konto") or None))
                 except ValueError as e:
                     self._json({"fehler": str(e)}, 400)
+            elif u.path == "/solvares.png":
+                body = (HIER / "web" / "solvares.png").read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Cache-Control", "max-age=86400")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
             elif u.path == "/api/protokoll":
                 self._json(app.protokoll(int(q.get("ab", 0) or 0)))
             elif u.path.startswith("/api/datei/"):
@@ -357,12 +422,14 @@ def handler_fuer(app: BillBotWeb):
                     self._json({"fehler": str(e)}, 400)
                 except RuntimeError as e:
                     self._json({"fehler": str(e)}, 409)
-            elif u.path in ("/api/zugang", "/api/zugang/entfernen"):
+            elif u.path in ("/api/konto", "/api/konto/entfernen"):
                 try:
                     if u.path.endswith("entfernen"):
-                        self._json(app.zugang_entfernen(daten.get("portal", "")))
+                        self._json(app.konto_entfernen(daten.get("portal", ""), daten.get("konto", "")))
                     else:
-                        self._json(app.zugang_speichern(daten.get("portal", ""), daten.get("werte")))
+                        self._json(app.konto_speichern(
+                            daten.get("portal", ""), daten.get("konto") or None, daten.get("name", ""),
+                            daten.get("ordner"), daten.get("aktiv", True) is not False, daten.get("werte")))
                 except ValueError as e:
                     self._json({"fehler": str(e)}, 400)
                 except RuntimeError as e:

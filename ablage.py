@@ -27,7 +27,8 @@ def sha256(pfad: Path) -> str:
 
 class Status:
     """SQLite-Datei neben der Ablage: verhindert doppelte Downloads und merkt
-    sich, ob der Eintrag in LP2 DATEN_SCAN schon geklappt hat."""
+    sich, ob der Eintrag in LP2 DATEN_SCAN schon geklappt hat. Konto 'standard'
+    ist das einzige Konto eines Portals ohne eigene Kontenliste."""
 
     def __init__(self, datei: Path):
         datei.parent.mkdir(parents=True, exist_ok=True)
@@ -41,33 +42,37 @@ class Status:
                  geladen_am TEXT NOT NULL,
                  lp2_ok INTEGER NOT NULL DEFAULT 0,
                  lp2_fehler TEXT,
+                 konto TEXT NOT NULL DEFAULT 'standard',
                  PRIMARY KEY (portal, rechnungsnr, datei))"""
         )
+        spalten = {r[1] for r in self.db.execute("PRAGMA table_info(geladen)")}
+        if "konto" not in spalten:  # Statusdatei aus der Zeit vor den Konten
+            self.db.execute("ALTER TABLE geladen ADD COLUMN konto TEXT NOT NULL DEFAULT 'standard'")
         self.db.commit()
 
-    def hat_rechnung(self, portal: str, rechnungsnr: str) -> bool:
+    def hat_rechnung(self, portal: str, konto: str, rechnungsnr: str) -> bool:
         r = self.db.execute(
-            "SELECT 1 FROM geladen WHERE portal=? AND rechnungsnr=?", (portal, rechnungsnr)
+            "SELECT 1 FROM geladen WHERE portal=? AND konto=? AND rechnungsnr=?", (portal, konto, rechnungsnr)
         ).fetchone()
         return r is not None
 
-    def hat_pruefsumme(self, portal: str, pruefsumme: str) -> bool:
+    def hat_pruefsumme(self, portal: str, konto: str, pruefsumme: str) -> bool:
         r = self.db.execute(
-            "SELECT 1 FROM geladen WHERE portal=? AND sha256=?", (portal, pruefsumme)
+            "SELECT 1 FROM geladen WHERE portal=? AND konto=? AND sha256=?", (portal, konto, pruefsumme)
         ).fetchone()
         return r is not None
 
-    def eintragen(self, portal: str, rechnungsnr: str, datei: Path, pruefsumme: str) -> None:
+    def eintragen(self, portal: str, konto: str, rechnungsnr: str, datei: Path, pruefsumme: str) -> None:
         self.db.execute(
-            "INSERT OR REPLACE INTO geladen (portal, rechnungsnr, datei, sha256, geladen_am, lp2_ok)"
-            " VALUES (?,?,?,?,?,0)",
-            (portal, rechnungsnr, str(datei), pruefsumme, datetime.now().isoformat(timespec="seconds")),
+            "INSERT OR REPLACE INTO geladen (portal, konto, rechnungsnr, datei, sha256, geladen_am, lp2_ok)"
+            " VALUES (?,?,?,?,?,?,0)",
+            (portal, konto, rechnungsnr, str(datei), pruefsumme, datetime.now().isoformat(timespec="seconds")),
         )
         self.db.commit()
 
-    def lp2_offen(self) -> list[tuple[str, str, str, str]]:
+    def lp2_offen(self) -> list[tuple[str, str, str, str, str]]:
         return self.db.execute(
-            "SELECT portal, rechnungsnr, datei, sha256 FROM geladen WHERE lp2_ok=0 ORDER BY geladen_am"
+            "SELECT portal, konto, rechnungsnr, datei, sha256 FROM geladen WHERE lp2_ok=0 ORDER BY geladen_am"
         ).fetchall()
 
     def lp2_ergebnis(self, portal: str, rechnungsnr: str, datei: str, ok: bool, fehler: str | None = None):
@@ -79,20 +84,19 @@ class Status:
 
 
 class Ablage:
-    def __init__(self, ordner: Path, status: Status):
-        self.ordner = ordner
+    def __init__(self, status: Status):
         self.status = status
 
-    def uebernehmen(self, portal: str, rechnungsnr: str, temp_datei: Path, vorgeschlagen: str,
-                    datum: datetime | None = None) -> Path | None:
-        """Verschiebt eine heruntergeladene Datei nach <ablage>/<portal>/<jahr>/.
+    def uebernehmen(self, portal: str, konto: str, ordner: Path, rechnungsnr: str, temp_datei: Path,
+                    vorgeschlagen: str, datum: datetime | None = None) -> Path | None:
+        """Verschiebt eine heruntergeladene Datei nach <ordner>/<jahr>/ (Ordner des Kontos).
         Gibt None zurück, wenn genau diese Datei (gleiche Prüfsumme) schon da ist."""
         pruef = sha256(temp_datei)
-        if self.status.hat_pruefsumme(portal, pruef):
+        if self.status.hat_pruefsumme(portal, konto, pruef):
             temp_datei.unlink(missing_ok=True)
             return None
         jahr = str((datum or datetime.now()).year)
-        ziel_ordner = self.ordner / portal / jahr
+        ziel_ordner = ordner / jahr
         ziel_ordner.mkdir(parents=True, exist_ok=True)
         endung = Path(vorgeschlagen).suffix.lower() or ".pdf"
         basis = sicherer_name(rechnungsnr)
@@ -104,5 +108,5 @@ class Ablage:
             ziel = ziel_ordner / f"{name}-{n}{endung}"
             n += 1
         shutil.move(str(temp_datei), ziel)
-        self.status.eintragen(portal, rechnungsnr, ziel, pruef)
+        self.status.eintragen(portal, konto, rechnungsnr, ziel, pruef)
         return ziel
