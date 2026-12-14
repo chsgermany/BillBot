@@ -60,9 +60,10 @@ def liste(konfig: dict, portal: str) -> list[dict]:
             continue
         konten.append(dict(id=str(e["id"]), name=str(e.get("name") or e["id"]),
                            ordner=(str(e["ordner"]).strip() or None) if e.get("ordner") else None,
-                           aktiv=bool(e.get("aktiv", True)), virtuell=False))
+                           aktiv=bool(e.get("aktiv", True)), virtuell=False,
+                           kunde=(str(e["kunde"]).strip() or None) if e.get("kunde") else None))
     if not konten:
-        konten.append(dict(id=STANDARD, name="Standard", ordner=None, aktiv=True, virtuell=True))
+        konten.append(dict(id=STANDARD, name="Standard", ordner=None, aktiv=True, virtuell=True, kunde=None))
     return konten
 
 
@@ -82,12 +83,13 @@ def neue_id(name: str, vorhanden: set[str]) -> str:
 
 
 def speichern(konfig: dict, portal: str, konto_id: str | None, name: str, ordner: str | None,
-              aktiv: bool = True) -> dict:
+              aktiv: bool = True, kunde: str | None = None) -> dict:
     """Legt ein Konto an (konto_id None) oder ändert es. Gibt das Konto zurück."""
     name = (name or "").strip()
     if not name:
         raise ValueError("Bitte einen Namen für das Konto angeben")
     ordner = (ordner or "").strip() or None
+    kunde = (kunde or "").strip()[:80] or None
     with _sperre:
         daten = _lesen(konfig)
         eintraege = [e for e in (daten.get(portal) or []) if isinstance(e, dict) and e.get("id")]
@@ -106,6 +108,10 @@ def speichern(konfig: dict, portal: str, konto_id: str | None, name: str, ordner
             eintrag["ordner"] = ordner
         else:
             eintrag.pop("ordner", None)
+        if kunde:
+            eintrag["kunde"] = kunde
+        else:
+            eintrag.pop("kunde", None)
         if aktiv:
             eintrag.pop("aktiv", None)
         else:

@@ -152,3 +152,36 @@ def test_kein_browser_fuer_api_portal(umgebung):
     datei, _, _ = umgebung
     assert lauf(datei, "--manuell", "b2brouter") == 2
     assert lauf(datei, "--aufzeichnen", "b2brouter") == 2
+
+
+def test_ansicht_nach_kunden(umgebung):
+    """Die Oberfläche kennt die Kunden aus den E-Rechnungen und den eingetragenen Kunden der Konten."""
+    import keyring
+    import billbot_web
+    from test_zugang import Speicher
+    keyring.set_keyring(Speicher())
+    datei, tmp, _ = umgebung
+    k = yaml.safe_load(datei.read_text(encoding="utf-8"))
+    k["portale"]["ups"] = yaml.safe_load((HIER.parent / "portale.yaml").read_text(encoding="utf-8"))["portale"]["ups"]
+    datei.write_text(yaml.safe_dump(k, allow_unicode=True), encoding="utf-8")
+    assert lauf(datei, "--abrufen", "b2brouter") == 0
+
+    app = billbot_web.BillBotWeb(datei, demo=False)
+    app.konto_speichern("ups", None, "UPS 4711", None, True, None, kunde="Kunde Nord GmbH")
+    app.konto_speichern("ups", None, "Werk Ost", None, True, None)
+    # Für B2Brouter wird kein Kunde gespeichert: die Kunden kommen aus den Rechnungen
+    app.konto_speichern("b2brouter", "standard", "Standard", None, True, None, kunde="Egal")
+
+    s = app.status()
+    b2b = next(p for p in s["portale"] if p["key"] == "b2brouter")["konten"][0]
+    assert b2b["kunde"] is None
+    assert [(x["name"], x["rechnungen"]) for x in b2b["kunden"]] == [("Kunde Nord GmbH", 2), ("Kunde Süd AG", 1)]
+    ups = {x["name"]: x["kunde"] for x in next(p for p in s["portale"] if p["key"] == "ups")["konten"]}
+    assert ups == {"UPS 4711": "Kunde Nord GmbH", "Werk Ost": None}
+
+    nord = app.rechnungen(kunde="kunde nord gmbh")
+    assert {r["rechnungsnr"] for r in nord} == {"RE-2026-17", "RE-2026-18"}
+    assert all(r["kunde"] == "Kunde Nord GmbH" for r in nord)
+    assert {r["rechnungsnr"] for r in app.rechnungen(kunde="Kunde Süd AG")} == {"8800123"}
+    assert app.rechnungen(kunde="-") == []
+    assert len(app.rechnungen()) == 6

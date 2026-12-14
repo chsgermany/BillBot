@@ -152,6 +152,7 @@ class BillBotWeb:
     def status(self) -> dict:
         lp2_aktiv = bool(self.konfig["lp2"].get("aktiv"))
         zahlen: dict[tuple[str, str], dict] = {}
+        kunden_zahlen: dict[tuple[str, str], dict] = {}
         con = self._db()
         if con:
             try:
@@ -161,6 +162,21 @@ class BillBotWeb:
                     zahlen[(r["portal"], r["konto"])] = dict(
                         dateien=r["n"], rechnungen=r["r"], zuletzt=r["zuletzt"],
                         lp2_offen=r["offen"] if lp2_aktiv else 0)
+                # E-Rechnungen: Aufteilung nach Kunde (aus den Metadaten der Rechnung)
+                api_portale = [k for k, pk in self.konfig["portale"].items() if pk.get("art") == "b2brouter"]
+                if api_portale and "meta" in self._spalten(con):
+                    for r in con.execute(
+                            f"SELECT portal, konto, rechnungsnr, geladen_am, lp2_ok, meta FROM geladen WHERE portal IN"
+                            f" ({','.join('?' * len(api_portale))}) AND meta IS NOT NULL", api_portale):
+                        name = _kunde_aus_meta(r["meta"])
+                        if not name:
+                            continue
+                        e = kunden_zahlen.setdefault((r["portal"], r["konto"]), {}).setdefault(
+                            name, dict(name=name, nummern=set(), lp2_offen=0, zuletzt=None))
+                        e["nummern"].add(r["rechnungsnr"])
+                        if lp2_aktiv and not r["lp2_ok"]:
+                            e["lp2_offen"] += 1
+                        e["zuletzt"] = max(filter(None, (e["zuletzt"], r["geladen_am"])), default=None)
             finally:
                 con.close()
         verlauf = self.verlauf()
@@ -177,6 +193,10 @@ class BillBotWeb:
                 lp2_offen += z["lp2_offen"]
                 kontenliste.append(dict(
                     id=k["id"], name=k["name"], aktiv=k["aktiv"], virtuell=k["virtuell"], kennung=f"{key}:{k['id']}",
+                    kunde=k.get("kunde"),
+                    kunden=sorted(({"name": e["name"], "rechnungen": len(e["nummern"]), "lp2_offen": e["lp2_offen"],
+                                    "zuletzt": e["zuletzt"]} for e in kunden_zahlen.get((key, k["id"]), {}).values()),
+                                  key=lambda e: e["name"].lower()),
                     ordner=str(konten.ablage_ordner(self.konfig, key, k)), ordner_eigen=bool(k["ordner"]),
                     zugang_noetig=bool(zugaenge), zugang_fehlt=any(x["quelle"] is None for x in zugaenge),
                     benutzer=next((x["wert"] for x in zugaenge if x["art"] == "benutzer"), None),
@@ -197,11 +217,22 @@ class BillBotWeb:
         return dict(demo=self.demo, portale=portale, konfig_fehler=self.konfig_fehler, tresor=zugang.tresor_name(), lauf=lauf, lp2_aktiv=lp2_aktiv,
                     lp2_offen=lp2_offen, ablage=str(self.konfig["ablage_ordner"]), verlauf=verlauf[:15])
 
-    def rechnungen(self, q: str = "", portal: str = "", nur_lp2_offen: bool = False, limit: int = 500) -> list[dict]:
+    @staticmethod
+    def _spalten(con: sqlite3.Connection) -> set[str]:
+        return {r[1] for r in con.execute("PRAGMA table_info(geladen)")}
+
+    def kunde_von(self) -> dict[tuple[str, str], str | None]:
+        """Kunde je Konto für die Ansicht nach Kunden: eingetragener Kunde, sonst Name des Kontos."""
+        return {(p_, k["id"]): k.get("kunde") or (None if k["virtuell"] else k["name"])
+                for p_ in self.konfig["portale"] for k in konten.liste(self.konfig, p_)}
+
+    def rechnungen(self, q: str = "", portal: str = "", nur_lp2_offen: bool = False, limit: int = 500,
+                   kunde: str = "") -> list[dict]:
         con = self._db()
         if not con:
             return []
-        sql = ("SELECT rowid id, portal, konto, rechnungsnr, datei, geladen_am, lp2_ok, lp2_fehler"
+        meta = "meta" if "meta" in self._spalten(con) else "NULL meta"
+        sql = (f"SELECT rowid id, portal, konto, rechnungsnr, datei, geladen_am, lp2_ok, lp2_fehler, {meta}"
                " FROM geladen WHERE 1=1")
         werte: list = []
         if q:
@@ -216,20 +247,30 @@ class BillBotWeb:
                 werte.append(k_)
         if nur_lp2_offen:
             sql += " AND lp2_ok=0"
-        sql += " ORDER BY geladen_am DESC, rechnungsnr DESC LIMIT ?"
-        werte.append(min(max(limit, 1), 2000))
+        sql += " ORDER BY geladen_am DESC, rechnungsnr DESC"
+        grenze = min(max(limit, 1), 2000)
+        if not kunde:
+            sql += " LIMIT ?"
+            werte.append(grenze)
         namen = {(p_, k["id"]): k["name"] for p_ in self.konfig["portale"] for k in konten.liste(self.konfig, p_)}
+        kunden = self.kunde_von()
+        gesucht = kunde.strip().casefold()
         try:
             ergebnis = []
             for r in con.execute(sql, werte):
+                k_name = _kunde_aus_meta(r["meta"]) or kunden.get((r["portal"], r["konto"]))
+                if gesucht and (gesucht == "-" and k_name or gesucht != "-" and (k_name or "").casefold() != gesucht):
+                    continue
                 p = Path(r["datei"])
-                ergebnis.append(dict(
+                ergebnis.append(dict(kunde=k_name,
                     id=r["id"], portal=r["portal"], name=NAMEN.get(r["portal"], r["portal"]),
                     konto=r["konto"], konto_name=namen.get((r["portal"], r["konto"]), r["konto"]),
                     rechnungsnr=r["rechnungsnr"], datei=p.name, typ=p.suffix.lstrip(".").upper(),
                     geladen_am=r["geladen_am"], vorhanden=p.exists(),
                     lp2=("aus" if not self.konfig["lp2"].get("aktiv") else ("ok" if r["lp2_ok"] else "offen")),
                     lp2_fehler=r["lp2_fehler"]))
+                if len(ergebnis) >= grenze:
+                    break
             return ergebnis
         finally:
             con.close()
@@ -281,7 +322,7 @@ class BillBotWeb:
                      for n in zugang.variablen(pk)])
 
     def konto_speichern(self, portal: str, konto_id: str | None, name: str, ordner: str | None,
-                        aktiv: bool, werte: dict | None) -> dict:
+                        aktiv: bool, werte: dict | None, kunde: str | None = None) -> dict:
         pk = self._portal(portal)
         werte = werte or {}
         erlaubt = set(zugang.variablen(pk))
@@ -296,7 +337,8 @@ class BillBotWeb:
                                            konten.finden(self.konfig, portal, konto_id) or probe)
             if fehler:
                 raise ValueError(fehler)
-        k = konten.speichern(self.konfig, portal, konto_id, name, ordner, aktiv)
+        k = konten.speichern(self.konfig, portal, konto_id, name, ordner, aktiv,
+                             None if pk.get("art") == "b2brouter" else kunde)
         for n, wert in werte.items():
             if isinstance(wert, str) and wert.strip():
                 zugang.speichern(n, wert if zugang.ist_passwort(n) else wert.strip(), portal, k["id"])
@@ -386,6 +428,16 @@ class BillBotWeb:
             return dict(lauf=self.lauf.info(), zeilen=zeilen, bis=self.lauf.zaehler)
 
 
+def _kunde_aus_meta(meta: str | None) -> str | None:
+    if not meta:
+        return None
+    try:
+        wert = json.loads(meta).get("kunde")
+    except (ValueError, AttributeError):
+        return None
+    return str(wert).strip() or None if wert else None
+
+
 def handler_fuer(app: BillBotWeb):
     index = (HIER / "web" / "index.html")
 
@@ -429,7 +481,8 @@ def handler_fuer(app: BillBotWeb):
                 self._json(app.status())
             elif u.path == "/api/rechnungen":
                 self._json(app.rechnungen(q.get("q", "").strip(), q.get("portal", ""),
-                                          q.get("lp2") == "offen", int(q.get("limit", 500) or 500)))
+                                          q.get("lp2") == "offen", int(q.get("limit", 500) or 500),
+                                          q.get("kunde", "")))
             elif u.path == "/api/konto":
                 try:
                     self._json(app.konto_lesen(q.get("portal", ""), q.get("konto") or None))
@@ -496,7 +549,8 @@ def handler_fuer(app: BillBotWeb):
                     else:
                         self._json(app.konto_speichern(
                             daten.get("portal", ""), daten.get("konto") or None, daten.get("name", ""),
-                            daten.get("ordner"), daten.get("aktiv", True) is not False, daten.get("werte")))
+                            daten.get("ordner"), daten.get("aktiv", True) is not False, daten.get("werte"),
+                            daten.get("kunde") if isinstance(daten.get("kunde"), str) else None))
                 except ValueError as e:
                     self._json({"fehler": str(e)}, 400)
                 except RuntimeError as e:

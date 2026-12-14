@@ -31,6 +31,12 @@ der Server; Schließen beendet BillBot.
   oder Skripte), nur auf diesem Rechner erreichbar (127.0.0.1).
 - **Demo:** `start-windows.bat demo` bzw. `./start-mac.command demo`, oder `python billbot_web.py --demo`.
 
+**Ansicht umschalten:** Rechts über dem Band „Anzeigen nach **Schnittstelle**“ (eine Spur je Portal) oder
+„**Kunde**“ (eine Spur je Kunde mit allen seinen Konten bei UPS, DHL, FedEx, DACHSER und den E-Rechnungen).
+Welcher Kunde zu einem Konto gehört, steht im Feld „Kunde“ unter „…“ → Konto bearbeiten; leer gilt der Name des
+Kontos. Bei B2Brouter kommen die Kunden aus den Rechnungen selbst. Konten ohne Kunde (z. B. das Standardkonto)
+stehen unter „Ohne Kunde“. Die Suche unten filtert dann nach Kunde. Die gewählte Ansicht merkt sich der Browser.
+
 Änderungen an `portale.yaml` (z. B. ein neues Portal nach einem Update) und
 `portale.lokal.yaml` übernimmt die Oberfläche ohne Neustart; ist die Datei fehlerhaft, bleibt
 die letzte gültige Fassung aktiv und oben erscheint ein Hinweis.
@@ -235,7 +241,7 @@ python -m pytest tests
 python tests/mock_portal.py 8765        Test-Portal zum Ausprobieren im Browser
 ```
 
-52 Tests. 15 laufen mit echtem Browser gegen ein nachgebildetes Portal: Anmeldung mit
+53 Tests. 15 laufen mit echtem Browser gegen ein nachgebildetes Portal: Anmeldung mit
 Cookie-Banner, Aktionen-Menü (PDF) und direkter CSV-Link, zwei Seiten, kein
 Doppeltes, Sitzung wiederverwenden, Datumsfilter, Captcha hält an, falsches
 Passwort, fehlende oder leere Zugangsdaten, Portalname in Großbuchstaben, LP2 nicht erreichbar mit Nachholen, ohne LP2.
@@ -248,9 +254,9 @@ zwei Konten mit eigenen Zugangsdaten und Ordnern, ein Konto ohne Daten stoppt di
 nicht, pausiertes Konto, Umstellung einer alten Statusdatei.
 10 prüfen die Portaladresse und das Neuladen (eigene Adresse geht vor, Zurücksetzen, ungültige Adressen,
 Abruf mit eigener Adresse, Oberfläche) und die Sperre durch die Bot-Erkennung (Code 4).
-9 prüfen B2Brouter gegen eine nachgebildete API (`tests/mock_b2brouter.py`): Ablage je Kunde mit
+10 prüfen B2Brouter gegen eine nachgebildete API (`tests/mock_b2brouter.py`): Ablage je Kunde mit
 Original und PDF-Ansicht, Metadaten in DATEN_SCAN, Quittieren, kein Doppeltes, neue Rechnung,
-Auswahl von Accounts, Datumsfilter, falscher oder fehlender Schlüssel, 429 mit Wiederholung.
+Auswahl von Accounts, Datumsfilter, falscher oder fehlender Schlüssel, 429 mit Wiederholung, Ansicht nach Kunden.
 Der Modus `--manuell` ist nicht automatisch getestet (braucht ein Fenster).
 
 ## Lizenzen der Abhängigkeiten
