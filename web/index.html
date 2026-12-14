@@ -245,9 +245,10 @@ dialog .warnung{background:var(--warn-hell);color:#6B3F00;padding:.6rem .75rem;b
     <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10m0 0-4-4m4 4 4-4M4 16h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
     <span data-t="alle_abrufen">Alle Portale abrufen</span>
   </button>
-  <div class="sprache" role="group" aria-label="Sprache / Language">
+  <div class="sprache" role="group" aria-label="Sprache / Language / Langue">
     <button type="button" data-sprache="de" aria-pressed="true">DE</button>
     <button type="button" data-sprache="en" aria-pressed="false">EN</button>
+    <button type="button" data-sprache="fr" aria-pressed="false">FR</button>
   </div>
 </header>
 <p class="hinweis-demo" id="konfig-hinweis" hidden></p>
@@ -465,6 +466,66 @@ const T = {
     bilanz_kunden:(r,k,o,lp2)=> r===0 ? "No invoices filed yet."
       : `<strong>${r}</strong> ${r===1?"invoice":"invoices"} for ${k} ${k===1?"customer":"customers"} filed` +
         (lp2 ? (o ? `, <strong>${o}</strong> not yet sent to LP2.` : ", all sent to LP2.") : ". Sending to LP2 is switched off.")
+  },
+  fr: {
+    alle_abrufen:"Récupérer tous les portails", portale:"Portails",
+    demo_hinweis:"Démo avec le portail de test intégré. Aucune vraie facture n’est récupérée et rien n’est transmis à LP2.",
+    lp2_nachholen:"Transmettre à LP2", rechnungen:"Factures", suche_label:"Recherche", suche:"Numéro de facture ou nom de fichier",
+    portal:"Portail", alle_portale:"Tous les portails", nur_offen:"Seulement non transmises à LP2", sp_nummer:"Facture",
+    sp_datei:"Fichier", sp_geladen:"Récupérée", oeffnen:"Ouvrir", protokoll:"Journal", stoppen:"Arrêter",
+    ruhe:"Aucune opération en cours. Lancez une récupération sur un portail.", verlauf:"Dernières opérations",
+    abrufen:"Récupérer", mehr:"Autres actions pour", abgeschaltet:"désactivé",
+    nie:"Jamais récupéré", zuletzt:"Dernière", rechnungen_n:n=>n<=1?"facture":"factures", lp2_offen_n:n=>`${n} en attente pour LP2`,
+    band_leer:"Pas encore de factures sur ce tapis",
+    m_sichtbar:"Récupérer avec navigateur visible", m_sichtbar_h:"Pour observer, ou si une récupération bloque",
+    m_anmelden:"Se connecter", m_anmelden_h:"En cas de captcha ou de code de vérification. Fermez ensuite la fenêtre.",
+    m_manuell:"Télécharger soi-même", m_manuell_h:"Vous cliquez, BillBot classe chaque téléchargement",
+    m_aufzeichnen:"Enregistrer les parcours de clic", m_aufzeichnen_h:"Enregistreur pour portale.yaml",
+    m_seite:"Ouvrir le portail dans le navigateur",
+    bilanz:(r,p,o,lp2)=> r===0 ? "Aucune facture classée pour l’instant."
+      : `<strong>${r}</strong> ${r<=1?"facture classée":"factures classées"} de ${p} ${p<=1?"portail":"portails"}` +
+        (lp2 ? (o ? `, dont <strong>${o}</strong> pas encore transmise${o>1?"s":""} à LP2.` : ", toutes transmises à LP2.") : ". La transmission à LP2 est désactivée."),
+    leer_titel:"Pas encore de factures", leer_text:"Lancez une récupération ci-dessus. Les factures apparaissent ici dès qu’elles sont classées.",
+    leer_filter_titel:"Aucun résultat", leer_filter_text:"Essayez une autre recherche ou réinitialisez les filtres.",
+    datei_fehlt:"Fichier absent du classement", lp2_ok:"transmise", lp2_offen:"en attente", lp2_aus:"désactivé",
+    a_abrufen:"Récupération", a_anmelden:"Connexion", a_manuell:"Téléchargement manuel", a_aufzeichnen:"Enregistrement", a_nachholen:"Transmission à LP2",
+    alle:"tous les portails", laeuft:"en cours",
+    e_ok:"terminé", e_fehler:"erreur", e_konfiguration:"vérifier la configuration", e_anmeldung:"connexion nécessaire", e_gesperrt:"refusé par le portail", e_abgebrochen:"arrêté",
+    gestartet:t=>`${t} lancée`, fertig:(t,e)=>`${t} : ${e}`,
+    hinweis_fenster:"Une fenêtre de navigateur s’ouvre. Fermez-la quand vous avez terminé.",
+    vor_s:s=>s<60?`${Math.round(s)} s`:`${Math.floor(s/60)} min ${Math.round(s%60)} s`,
+    keine_vorgaenge:"Aucune opération pour l’instant.",
+    m_zugang:"Identifiants", m_zugang_h:"Utilisateur et mot de passe pour ce portail", zugang_fehlt:"Identifiants manquants",
+    z_titel:n=>`Identifiants pour ${n}`, z_ort:o=>`Enregistrés chiffrés dans ${o === "macOS-Schlüsselbund" ? "le trousseau macOS" : o === "Windows-Anmeldeinformationsverwaltung" ? "le gestionnaire d’identification Windows" : "le coffre de mots de passe du système"} de cet ordinateur, pas dans un fichier.`,
+    z_kein_tresor:"Cet ordinateur n’a pas de coffre de mots de passe. Inscrivez les identifiants dans le fichier .env.",
+    z_benutzer:"Utilisateur ou e-mail", z_passwort:"Mot de passe", z_api_schluessel:"Clé API", z_hinterlegt:"Enregistré. Laisser vide pour le conserver.",
+    z_fehlt:"Pas encore enregistré.", z_env:"Provient du fichier .env, qui est prioritaire.",
+    z_speichern:"Enregistrer", z_abbrechen:"Annuler", z_entfernen:"Supprimer les identifiants enregistrés",
+    z_gespeichert:n=>`Identifiants pour ${n} enregistrés`, z_entfernt:n=>`Identifiants pour ${n} supprimés`,
+    konten_n:n=>n<=1?`${n} compte`:`${n} comptes`, neues_konto:"Ajouter un compte", k_bearbeiten:"Modifier",
+    k_titel_neu:p=>`Nouveau compte ${p}`, k_titel:(p,k)=>`${p} : ${k}`, k_name:"Nom du compte", k_name_bsp:"p. ex. Usine Sud ou client n° 4711",
+    k_ordner:"Dossier de classement", k_ordner_h:"Laisser vide pour le dossier par défaut. Les lecteurs réseau fonctionnent aussi, p. ex. \\\\serveur\\scan\\UPS.",
+    k_ordner_h_api:"BillBot crée un sous-dossier par client (compte B2Brouter). Laisser vide pour le dossier par défaut.",
+    k_zugang:"Identifiants", k_aktiv:"Inclure lors de la récupération de tous les comptes", k_entfernen:"Supprimer le compte",
+    k_zugang_entfernen:"Supprimer les identifiants", k_gespeichert:k=>`Compte « ${k} » enregistré`, k_entfernt:k=>`Compte « ${k} » supprimé`,
+    k_entfernen_frage:k=>`Supprimer le compte « ${k} » ? Ses identifiants sont effacés, les factures classées restent.`,
+    k_standard:"Par défaut", k_aus:"exclu de « tout récupérer »", k_keine_daten:"Ce portail ne nécessite pas d’identifiants.",
+    m_bearbeiten:"Modifier le compte", m_bearbeiten_h:"Nom, identifiants, dossier",
+    abrufen_alle_konten:"Récupérer tous les comptes", alle_konten:"tous les comptes",
+    konfig_fehler:f=>`portale.yaml contient une erreur, la dernière version valide reste active : ${f}`,
+    a_label:"Adresse du portail", a_titel:p=>`Adresse de ${p}`, a_aendern:p=>`Modifier l’adresse de ${p}`,
+    a_vorgabe:u=>`Par défaut : ${u}. Votre adresse est conservée dans portale.lokal.yaml et survit aux mises à jour.`,
+    a_zuruecksetzen:"Réinitialiser", a_geaendert:"modifiée", a_oeffnen:p=>`Ouvrir ${p} dans le navigateur`,
+    a_gespeichert:p=>`Adresse de ${p} enregistrée`, a_zurueck:p=>`Adresse de ${p} réinitialisée`,
+    ansicht:"Afficher par", ansicht_schnittstelle:"Interface", ansicht_kunde:"Client",
+    ohne_kunde:"Sans client", ohne_kunde_h:"Indiquez le client dans le compte (« … » → Modifier le compte).",
+    e_rechnungen:"Factures électroniques", ueber_b2brouter:"via B2Brouter",
+    schnittstellen_n:n=>n<=1?`${n} interface`:`${n} interfaces`, alle_kunden:"Tous les clients",
+    k_kunde:"Client", k_kunde_h:"Pour l’affichage par client. Laisser vide pour utiliser le nom du compte.",
+    abrufen_api_h:"Récupère tous les clients chez B2Brouter",
+    bilanz_kunden:(r,k,o,lp2)=> r===0 ? "Aucune facture classée pour l’instant."
+      : `<strong>${r}</strong> ${r<=1?"facture classée":"factures classées"} pour ${k} ${k<=1?"client":"clients"}` +
+        (lp2 ? (o ? `, dont <strong>${o}</strong> pas encore transmise${o>1?"s":""} à LP2.` : ", toutes transmises à LP2.") : ". La transmission à LP2 est désactivée.")
   }
 };
 let sprache = "de";
@@ -638,6 +699,7 @@ function kundeSpurHtml(g, lauf, sperre) {
 }
 
 function zeichneStatus(s) {
+  for (const p of s.portale) if (p.art === "b2brouter") p.name = `${t("e_rechnungen")} (B2Brouter)`;
   zustand.status = s;
   $("#demo-hinweis").hidden = !s.demo;
   const kh = $("#konfig-hinweis"); kh.hidden = !s.konfig_fehler;

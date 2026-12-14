@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import re
+import ssl
 import tempfile
 import time
 import urllib.error
@@ -27,6 +28,25 @@ from datetime import datetime
 from pathlib import Path
 
 from ablage import sicherer_name
+
+
+def ssl_kontext() -> ssl.SSLContext:
+    """Zertifikate aus dem Betriebssystem (Schlüsselbund bzw. Windows-Zertifikatspeicher).
+
+    Python von python.org bringt auf dem Mac keine Stammzertifikate mit; ohne diesen Kontext
+    scheitert jede HTTPS-Verbindung mit CERTIFICATE_VERIFY_FAILED. Über den Systemspeicher
+    funktionieren auch Firmen-Proxys, die HTTPS mit eigenem Zertifikat prüfen.
+    """
+    try:
+        import truststore
+        return truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    except ImportError:
+        pass
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except ImportError:
+        return ssl.create_default_context()
 
 STANDARD_URL = "https://api.b2brouter.net"
 _ENDUNG = {"application/xml": ".xml", "text/xml": ".xml", "application/pdf": ".pdf",
@@ -52,6 +72,7 @@ class Client:
         self.versuche = versuche
         self.wartezeit = wartezeit
         self.timeout = timeout
+        self._ssl: ssl.SSLContext | None = None
 
     # -------------------------------------------------------------- HTTP
     def _anfrage(self, methode: str, pfad: str, parameter: dict | None = None, roh: bool = False):
@@ -63,10 +84,12 @@ class Client:
         if self.version:
             kopf["X-B2B-API-Version"] = self.version
         daten = b"" if methode == "POST" else None
+        if self._ssl is None and url.startswith("https:"):
+            self._ssl = ssl_kontext()
         for versuch in range(1, self.versuche + 1):
             anfrage = urllib.request.Request(url, data=daten, headers=kopf, method=methode)
             try:
-                with urllib.request.urlopen(anfrage, timeout=self.timeout) as antwort:
+                with urllib.request.urlopen(anfrage, timeout=self.timeout, context=self._ssl) as antwort:
                     inhalt = antwort.read()
                     if roh:
                         return inhalt, dict(antwort.headers)
@@ -85,6 +108,11 @@ class Client:
                     continue
                 raise B2BFehler(f"B2Brouter: HTTP {e.code} bei {methode} {pfad}: {text}", e.code)
             except urllib.error.URLError as e:
+                if isinstance(e.reason, ssl.SSLCertVerificationError):
+                    raise B2BFehler(f"Zertifikat von {self.basis_url} wird nicht anerkannt ({e.reason.verify_message}). "
+                                    "Paket truststore installieren (pip install -r requirements.txt, die Startskripte "
+                                    "tun das automatisch) oder unter macOS einmal „Install Certificates.command“ im "
+                                    "Python-Ordner ausführen.")
                 if versuch == self.versuche:
                     raise B2BFehler(f"B2Brouter nicht erreichbar ({e.reason})")
                 time.sleep(self.wartezeit * 2 ** (versuch - 1))

@@ -27,7 +27,7 @@ der Server; Schließen beendet BillBot.
 - **Protokoll:** läuft live mit; „Anhalten“ beendet den Vorgang.
 - **Rechnungen:** Suche nach Nummer oder Dateiname, Filter nach Portal und
   „nicht an LP2 übergeben“, Öffnen der PDF/CSV direkt im Browser.
-- **Deutsch/Englisch** umschaltbar, läuft ohne Internetzugriff (keine fremden Schriften
+- **Deutsch/Englisch/Französisch** umschaltbar, läuft ohne Internetzugriff (keine fremden Schriften
   oder Skripte), nur auf diesem Rechner erreichbar (127.0.0.1).
 - **Demo:** `start-windows.bat demo` bzw. `./start-mac.command demo`, oder `python billbot_web.py --demo`.
 
@@ -215,6 +215,9 @@ Ablauf und Ablage:
   `https://api-staging.b2brouter.net`).
 - Bei zu vielen Anfragen (429) oder Serverfehlern wartet BillBot und versucht es erneut.
   Ein abgelehnter Schlüssel endet mit Code 2.
+- HTTPS-Zertifikate prüft BillBot über den Zertifikatspeicher des Betriebssystems (Paket `truststore`).
+  Das behebt `CERTIFICATE_VERIFY_FAILED` mit Python von python.org auf dem Mac und funktioniert auch hinter
+  Firmen-Proxys mit eigenem Zertifikat.
 
 **Noch offen:** Die Feldnamen der API-Antworten sind nicht vollständig dokumentiert. BillBot liest sie
 tolerant (z. B. `date` oder `issue_date`, Lieferant aus `contact` notfalls per Einzelabruf), sie sollten aber einmal mit einem
@@ -261,6 +264,6 @@ Der Modus `--manuell` ist nicht automatisch getestet (braucht ein Fenster).
 
 ## Lizenzen der Abhängigkeiten
 
-Playwright (Apache-2.0), PyYAML (MIT), pyodbc (MIT-0), keyring (MIT), pytest (MIT).
+Playwright (Apache-2.0), PyYAML (MIT), pyodbc (MIT-0), keyring (MIT), truststore (MIT), pytest (MIT).
 Die B2Brouter-Anbindung nutzt nur die Python-Standardbibliothek (urllib); B2Brouter selbst ist ein
 kostenpflichtiger Dienst mit eigenem Vertrag.
