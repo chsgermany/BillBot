@@ -167,6 +167,9 @@ def test_ansicht_nach_kunden(umgebung):
     assert lauf(datei, "--abrufen", "b2brouter") == 0
 
     app = billbot_web.BillBotWeb(datei, demo=False)
+    # gespeichertes Standardkonto: Name „Standard“ ist kein Kunde
+    app.konto_speichern("ups", "standard", "Standard", None, True, None)
+    assert app.kunde_von()[("ups", "standard")] is None
     app.konto_speichern("ups", None, "UPS 4711", None, True, None, kunde="Kunde Nord GmbH")
     app.konto_speichern("ups", None, "Werk Ost", None, True, None)
     # Für B2Brouter wird kein Kunde gespeichert: die Kunden kommen aus den Rechnungen
@@ -177,7 +180,7 @@ def test_ansicht_nach_kunden(umgebung):
     assert b2b["kunde"] is None
     assert [(x["name"], x["rechnungen"]) for x in b2b["kunden"]] == [("Kunde Nord GmbH", 2), ("Kunde Süd AG", 1)]
     ups = {x["name"]: x["kunde"] for x in next(p for p in s["portale"] if p["key"] == "ups")["konten"]}
-    assert ups == {"UPS 4711": "Kunde Nord GmbH", "Werk Ost": None}
+    assert ups == {"Standard": None, "UPS 4711": "Kunde Nord GmbH", "Werk Ost": None}
 
     nord = app.rechnungen(kunde="kunde nord gmbh")
     assert {r["rechnungsnr"] for r in nord} == {"RE-2026-17", "RE-2026-18"}

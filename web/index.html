@@ -642,7 +642,7 @@ function kontoHtml(p, k, lauf, sperre, opt = {}) {
   const demo = zustand.status.demo, ziel = `${p.key}:${k.id}`, api = p.art === "b2brouter";
   const menue = opt.gruppe ? `${opt.gruppe}|${ziel}` : ziel, zahl = opt.zahl || k;
   const name = opt.gruppe ? (api ? t("e_rechnungen") : p.name) : kontoName(k);
-  const unter = opt.gruppe ? (api ? t("ueber_b2brouter") : (k.virtuell ? "" : k.name) || k.benutzer) : k.benutzer;
+  const unter = opt.gruppe ? (api ? t("ueber_b2brouter") : (k.virtuell || k.id === "standard" ? "" : k.name) || k.benutzer) : k.benutzer;
   const laeuft = lauf && (lauf.portal === ziel || lauf.portal === p.key || lauf.portal === "alle" || (k.virtuell && lauf.portal === p.key));
   const zustandText = !k.aktiv ? esc(t("k_aus"))
     : k.zugang_fehlt && !demo ? `<button type="button" class="link-knopf" data-konto="${esc(ziel)}">${esc(t("zugang_fehlt"))}</button>`
@@ -713,7 +713,7 @@ function kundenGruppen(s) {
       for (const kd of k.kunden || []) gruppe(kd.name).eintraege.push({p, k, zahl:kd});
       if (!(k.kunden || []).length) ohne.eintraege.push({p, k});
     } else {
-      gruppe(k.kunde || (k.virtuell ? "" : k.name)).eintraege.push({p, k});
+      gruppe(k.kunde || (k.virtuell || k.id === "standard" ? "" : k.name)).eintraege.push({p, k});
     }
   }
   const liste = [...gruppen.values()].sort((a, b) => a.name.localeCompare(b.name, sprache));

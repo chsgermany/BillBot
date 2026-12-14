@@ -228,7 +228,8 @@ class BillBotWeb:
 
     def kunde_von(self) -> dict[tuple[str, str], str | None]:
         """Kunde je Konto für die Ansicht nach Kunden: eingetragener Kunde, sonst Name des Kontos."""
-        return {(p_, k["id"]): k.get("kunde") or (None if k["virtuell"] else k["name"])
+        # Das Standardkonto bekommt nie über seinen Namen einen Kunden, nur über das Feld „Kunde“
+        return {(p_, k["id"]): k.get("kunde") or (None if k["virtuell"] or k["id"] == konten.STANDARD else k["name"])
                 for p_ in self.konfig["portale"] for k in konten.liste(self.konfig, p_)}
 
     def rechnungen(self, q: str = "", portal: str = "", nur_lp2_offen: bool = False, limit: int = 500,
