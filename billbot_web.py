@@ -28,6 +28,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
+import yaml
+
 HIER = Path(__file__).resolve().parent
 sys.path.insert(0, str(HIER))
 
@@ -84,8 +86,36 @@ class BillBotWeb:
         self.lauf_nr = 0
         lade_env_datei(konfig_datei.resolve().parent / ".env")
         self.konfig = lade_konfig(konfig_datei)
+        self._stand = self._konfig_stand()
+        self.konfig_fehler: str | None = None
         self.verlauf_datei = self.konfig["ablage_ordner"] / "laeufe.json"
         self._statusdatei_umstellen()
+
+    def _konfig_stand(self) -> tuple:
+        stand = []
+        for d in (self.konfig_datei, self.konfig.get("lokal_datei")):
+            try:
+                stand.append(d.stat().st_mtime_ns if d else None)
+            except OSError:
+                stand.append(None)
+        return tuple(stand)
+
+    def konfig_aktualisieren(self) -> None:
+        """Liest portale.yaml und portale.lokal.yaml neu, wenn sie sich geändert haben
+        (z. B. neues Portal nach einem Update) – ohne Neustart der Oberfläche."""
+        stand = self._konfig_stand()
+        if stand == self._stand:
+            return
+        try:
+            neu = lade_konfig(self.konfig_datei)
+        except (KonfigFehler, yaml.YAMLError) as e:
+            self.konfig_fehler = str(e)       # alte Fassung bleibt aktiv
+            self._stand = stand
+            return
+        with self.sperre:
+            self.konfig = neu
+            self.konfig_fehler = None
+            self._stand = self._konfig_stand()
 
     def _statusdatei_umstellen(self) -> None:
         """Bringt eine Statusdatei aus einer älteren Fassung auf den neuen Aufbau (Spalte konto)."""
@@ -163,7 +193,7 @@ class BillBotWeb:
                 lp2_offen=sum(k["lp2_offen"] for k in kontenliste)))
         with self.sperre:
             lauf = self.lauf.info() if self.lauf else None
-        return dict(demo=self.demo, portale=portale, tresor=zugang.tresor_name(), lauf=lauf, lp2_aktiv=lp2_aktiv,
+        return dict(demo=self.demo, portale=portale, konfig_fehler=self.konfig_fehler, tresor=zugang.tresor_name(), lauf=lauf, lp2_aktiv=lp2_aktiv,
                     lp2_offen=lp2_offen, ablage=str(self.konfig["ablage_ordner"]), verlauf=verlauf[:15])
 
     def rechnungen(self, q: str = "", portal: str = "", nur_lp2_offen: bool = False, limit: int = 500) -> list[dict]:
@@ -376,6 +406,7 @@ def handler_fuer(app: BillBotWeb):
             return host in ("127.0.0.1", "localhost", "::1")
 
         def do_GET(self):
+            app.konfig_aktualisieren()
             if not self._host_ok():
                 return self._json({"fehler": "Host nicht erlaubt"}, 403)
             u = urlparse(self.path)
@@ -430,6 +461,7 @@ def handler_fuer(app: BillBotWeb):
                 self._json({"fehler": "nicht gefunden"}, 404)
 
         def do_POST(self):
+            app.konfig_aktualisieren()
             # Eigener Header: Fremde Webseiten können ihn ohne Freigabe nicht setzen
             if not self._host_ok() or self.headers.get("X-BillBot") != "1":
                 return self._json({"fehler": "nicht erlaubt"}, 403)

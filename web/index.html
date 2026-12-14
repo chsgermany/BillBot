@@ -240,6 +240,7 @@ dialog .warnung{background:var(--warn-hell);color:#6B3F00;padding:.6rem .75rem;b
     <button type="button" data-sprache="en" aria-pressed="false">EN</button>
   </div>
 </header>
+<p class="hinweis-demo" id="konfig-hinweis" hidden></p>
 <p class="hinweis-demo" id="demo-hinweis" hidden data-t="demo_hinweis">Demo mit dem eingebauten Test-Portal. Es werden keine echten Rechnungen geladen und nichts an LP2 übergeben.</p>
 
 <main>
@@ -370,6 +371,7 @@ const T = {
     k_standard:"Standard", k_aus:"nicht beim Abrufen aller Konten", k_keine_daten:"Dieses Portal braucht keine Zugangsdaten.",
     m_bearbeiten:"Konto bearbeiten", m_bearbeiten_h:"Name, Zugangsdaten, Ablageordner",
     abrufen_alle_konten:"Alle Konten abrufen", alle_konten:"alle Konten",
+    konfig_fehler:f=>`portale.yaml ist fehlerhaft, die letzte gültige Fassung bleibt aktiv: ${f}`,
     a_label:"Adresse des Portals", a_titel:p=>`Adresse von ${p}`, a_aendern:p=>`Adresse von ${p} ändern`,
     a_vorgabe:u=>`Vorgabe: ${u}. Die eigene Adresse steht in portale.lokal.yaml und bleibt bei Updates erhalten.`,
     a_zuruecksetzen:"Zurücksetzen", a_geaendert:"geändert", a_oeffnen:p=>`${p} im Browser öffnen`,
@@ -419,6 +421,7 @@ const T = {
     k_standard:"Default", k_aus:"not included in fetch all", k_keine_daten:"This portal needs no credentials.",
     m_bearbeiten:"Edit account", m_bearbeiten_h:"Name, credentials, folder",
     abrufen_alle_konten:"Fetch all accounts", alle_konten:"all accounts",
+    konfig_fehler:f=>`portale.yaml has an error, the last valid version stays active: ${f}`,
     a_label:"Portal address", a_titel:p=>`${p} address`, a_aendern:p=>`Change ${p} address`,
     a_vorgabe:u=>`Default: ${u}. Your own address is kept in portale.lokal.yaml and survives updates.`,
     a_zuruecksetzen:"Reset", a_geaendert:"changed", a_oeffnen:p=>`Open ${p} in the browser`,
@@ -544,6 +547,8 @@ function spurHtml(p, lauf, sperre) {
 function zeichneStatus(s) {
   zustand.status = s;
   $("#demo-hinweis").hidden = !s.demo;
+  const kh = $("#konfig-hinweis"); kh.hidden = !s.konfig_fehler;
+  if (s.konfig_fehler) kh.textContent = t("konfig_fehler", s.konfig_fehler);
   const lauf = s.lauf && s.lauf.laeuft ? s.lauf : null;
   const gesamt = s.portale.reduce((a, p) => a + p.rechnungen, 0);
   const mitRechnungen = s.portale.filter(p => p.rechnungen).length;

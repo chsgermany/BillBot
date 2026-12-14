@@ -31,6 +31,10 @@ der Server; Schließen beendet BillBot.
   oder Skripte), nur auf diesem Rechner erreichbar (127.0.0.1).
 - **Demo:** `start-…` → Menüpunkt 1, oder `python billbot_web.py --demo`.
 
+Änderungen an `portale.yaml` (z. B. ein neues Portal nach einem Update) und
+`portale.lokal.yaml` übernimmt die Oberfläche ohne Neustart; ist die Datei fehlerhaft, bleibt
+die letzte gültige Fassung aktiv und oben erscheint ein Hinweis.
+
 Ein Vorgang zur Zeit; die Oberfläche startet dafür `billbot.py` im Hintergrund. Die
 letzten Vorgänge stehen in `rechnungen/laeufe.json`.
 
@@ -208,7 +212,7 @@ python -m pytest tests
 python tests/mock_portal.py 8765        Test-Portal zum Ausprobieren im Browser
 ```
 
-42 Tests. 15 laufen mit echtem Browser gegen ein nachgebildetes Portal: Anmeldung mit
+43 Tests. 15 laufen mit echtem Browser gegen ein nachgebildetes Portal: Anmeldung mit
 Cookie-Banner, Aktionen-Menü (PDF) und direkter CSV-Link, zwei Seiten, kein
 Doppeltes, Sitzung wiederverwenden, Datumsfilter, Captcha hält an, falsches
 Passwort, fehlende oder leere Zugangsdaten, Portalname in Großbuchstaben, LP2 nicht erreichbar mit Nachholen, ohne LP2.
@@ -219,7 +223,7 @@ mit gespeicherten Daten, Konten über die Oberfläche anlegen/ändern/entfernen 
 8 prüfen die Konten: Standardkonto, Anlegen/Ändern/Entfernen, nicht beschreibbarer Ordner,
 zwei Konten mit eigenen Zugangsdaten und Ordnern, ein Konto ohne Daten stoppt die anderen
 nicht, pausiertes Konto, Umstellung einer alten Statusdatei.
-9 prüfen die Portaladresse (eigene Adresse geht vor, Zurücksetzen, ungültige Adressen,
+10 prüfen die Portaladresse und das Neuladen (eigene Adresse geht vor, Zurücksetzen, ungültige Adressen,
 Abruf mit eigener Adresse, Oberfläche) und die Sperre durch die Bot-Erkennung (Code 4).
 Der Modus `--manuell` ist nicht automatisch getestet (braucht ein Fenster).
 

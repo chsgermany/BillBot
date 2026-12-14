@@ -97,3 +97,27 @@ def test_web_adresse_aendern(umgebung):
         assert code == 200 and d["start_url_geaendert"] is False
     finally:
         server.shutdown()
+
+
+def test_oberflaeche_liest_portale_neu_ohne_neustart(umgebung):
+    datei, richtig, _ = umgebung
+    app = billbot_web.BillBotWeb(datei, demo=False)
+    server = billbot_web.starte_server(app, 0)
+    basis = f"http://127.0.0.1:{server.server_port}"
+    lesen = lambda: json.loads(urllib.request.urlopen(basis + "/api/status").read())
+    try:
+        assert [p["key"] for p in lesen()["portale"]] == ["test"]
+        k = yaml.safe_load(datei.read_text(encoding="utf-8"))
+        k["portale"]["neu"] = dict(k["portale"]["test"], start_url="https://neu.example/")
+        datei.write_text(yaml.safe_dump(k, allow_unicode=True), encoding="utf-8")
+        import os, time
+        os.utime(datei, ns=(time.time_ns() + 10**9, time.time_ns() + 10**9))
+        s = lesen()
+        assert sorted(p["key"] for p in s["portale"]) == ["neu", "test"] and s["konfig_fehler"] is None
+        # Kaputte Datei: alte Fassung bleibt, Hinweis erscheint
+        datei.write_text("portale: [kaputt", encoding="utf-8")
+        os.utime(datei, ns=(time.time_ns() + 2 * 10**9, time.time_ns() + 2 * 10**9))
+        s = lesen()
+        assert sorted(p["key"] for p in s["portale"]) == ["neu", "test"] and s["konfig_fehler"]
+    finally:
+        server.shutdown()
