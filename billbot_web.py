@@ -48,6 +48,9 @@ NAMEN = {
     "dhl_freight": "DHL Freight",
     "fedex": "FedEx",
     "dachser": "DACHSER",
+    "dpd": "DPD",
+    "gls": "GLS",
+    "dsv": "DSV",
     "b2brouter": "E-Rechnungen (B2Brouter)",
     "demo": "Test-Portal",
 }

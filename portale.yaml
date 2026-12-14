@@ -260,6 +260,121 @@ portale:
       naechste_seite: "button[aria-label*=next i], button[aria-label*=nächste i], a[title*=Next i]"
       max_seiten: 10
 
+  dpd:
+    # myDPD Business (Geschäftskundenportal DPD Deutschland). Rechnungen zu online erstellten
+    # Paketscheinen liegen im Konto zum Download; zusätzlich per E-Mail (auch als ZUGFeRD).
+    # VORLAGE: Klickpfade einmal mit echtem Zugang aufzeichnen und Adresse prüfen.
+    aktiv: true
+    quelle: DPD
+    start_url: https://www.dpd.com/de/de/mydpd-business/
+    gesperrt_wenn:
+      - "text=/Access Denied|not allowed|Zugriff verweigert/i"
+    anmeldung:
+      angemeldet_wenn: "text=/Abmelden|Logout|Log out/i"
+      mensch_noetig_wenn:
+        - "iframe[src*=captcha]"
+        - "text=/Bestätigungscode|verification code|Sicherheitscode|Einmalpasswort/i"
+      schritte:
+        - wenn_sichtbar:
+            selektor: "#onetrust-reject-all-handler"
+            dann: [klick: "#onetrust-reject-all-handler"]
+        - wenn_sichtbar:
+            selektor: "text=/^(Anmelden|Login|Einloggen)$/i"
+            dann: [klick: "text=/^(Anmelden|Login|Einloggen)$/i"]
+        - fuelle: {feld: "#username, input[name=username], input[type=email]", wert: "${BENUTZER}"}
+        - fuelle: {feld: "#password, input[type=password]", wert: "${PASSWORT}"}
+        - druecke: {feld: "#password, input[type=password]", taste: Enter}
+    zur_liste:
+      - klick: "text=/^(Rechnungen|Rechnungsübersicht|Invoices)$/i"
+      - warte_netz: 15000
+    liste:
+      zeilen: "table tbody tr"
+      rechnungsnummer: zeile
+      nummer_muster: "\\b(\\d{8,14})\\b"
+      datum: "td:nth-child(2)"
+      datum_format: ["%d.%m.%Y", "%Y-%m-%d"]
+      downloads:
+        - klick_in_zeile: "a:has-text('PDF'), button:has-text('PDF'), [title*=PDF i], [aria-label*=Download i]"
+        - klick_in_zeile: "a:has-text('CSV'), a:has-text('XML'), [title*=CSV i]"
+          optional: true
+      naechste_seite: "button[aria-label*=next i], button[aria-label*=nächste i], a[title*=Next i]"
+      max_seiten: 10
+
+  gls:
+    # GLS-Kundenportal (GLS Germany). Rechnungen für Geschäftskunden 6 Monate zum Download.
+    # Offizielle Alternative: E-Rechnung per SFTP über GLS.
+    # VORLAGE: Klickpfade einmal mit echtem Zugang aufzeichnen.
+    aktiv: true
+    quelle: GLS
+    start_url: https://kundenportal.gls-group.eu/
+    gesperrt_wenn:
+      - "text=/Access Denied|not allowed|Zugriff verweigert/i"
+    anmeldung:
+      angemeldet_wenn: "text=/Abmelden|Logout|Log out/i"
+      mensch_noetig_wenn:
+        - "iframe[src*=captcha]"
+        - "text=/Bestätigungscode|verification code|Sicherheitscode/i"
+      schritte:
+        - wenn_sichtbar:
+            selektor: "#onetrust-reject-all-handler, button:has-text('Ablehnen'), button:has-text('Nur notwendige')"
+            dann: [klick: "#onetrust-reject-all-handler, button:has-text('Ablehnen'), button:has-text('Nur notwendige')"]
+        - fuelle: {feld: "#username, input[name=username], input[type=email]", wert: "${BENUTZER}"}
+        - fuelle: {feld: "#password, input[type=password]", wert: "${PASSWORT}"}
+        - druecke: {feld: "#password, input[type=password]", taste: Enter}
+    zur_liste:
+      - klick: "text=/^(Rechnungen|Invoices)$/i"
+      - warte_netz: 15000
+    liste:
+      zeilen: "table tbody tr, [role=row]:has([role=cell])"
+      rechnungsnummer: zeile
+      nummer_muster: "\\b(\\d{8,14})\\b"
+      datum: "td:nth-child(2), [role=cell]:nth-child(2)"
+      datum_format: ["%d.%m.%Y", "%Y-%m-%d"]
+      downloads:
+        - klick_in_zeile: "a:has-text('PDF'), button:has-text('PDF'), [title*=PDF i], [aria-label*=Download i]"
+        - klick_in_zeile: "a:has-text('CSV'), button:has-text('CSV'), [title*=CSV i]"
+          optional: true
+      naechste_seite: "button[aria-label*=next i], button[aria-label*=nächste i]"
+      max_seiten: 10
+
+  dsv:
+    # myDSV (DSV, inkl. ehemals DB Schenker / Schenker Connect). Rechnungen und Dokumente
+    # im Kundenportal; DSV stellt Schenker-Kunden schrittweise auf myDSV um.
+    # VORLAGE: Klickpfade einmal mit echtem Zugang aufzeichnen.
+    aktiv: true
+    quelle: DSV
+    start_url: https://www.mydsv.com/
+    gesperrt_wenn:
+      - "text=/Access Denied|not allowed|Zugriff verweigert/i"
+    anmeldung:
+      angemeldet_wenn: "text=/Abmelden|Logout|Log out|Sign out/i"
+      mensch_noetig_wenn:
+        - "iframe[src*=captcha]"
+        - "text=/Bestätigungscode|verification code|Sicherheitscode|one-time/i"
+      schritte:
+        - wenn_sichtbar:
+            selektor: "#onetrust-reject-all-handler"
+            dann: [klick: "#onetrust-reject-all-handler"]
+        - fuelle: {feld: "#username, input[name=username], input[name=loginfmt], input[type=email]", wert: "${BENUTZER}"}
+        - wenn_sichtbar:
+            selektor: "input[type=submit][value*=Next i], button:has-text('Next'), button:has-text('Weiter')"
+            dann: [klick: "input[type=submit][value*=Next i], button:has-text('Next'), button:has-text('Weiter')"]
+        - fuelle: {feld: "#password, input[type=password]", wert: "${PASSWORT}"}
+        - druecke: {feld: "#password, input[type=password]", taste: Enter}
+    zur_liste:
+      - klick: "text=/^(Invoices|Rechnungen|Finance|Finanzen)$/i"
+      - warte_netz: 15000
+    liste:
+      zeilen: "table tbody tr, [role=row]:has([role=cell])"
+      rechnungsnummer: zeile
+      nummer_muster: "\\b(?=[A-Z0-9]*\\d)([A-Z0-9]{6,16})\\b"   # mit mindestens einer Ziffer
+      datum: "td:nth-child(2), [role=cell]:nth-child(2)"
+      datum_format: ["%d.%m.%Y", "%d/%m/%Y", "%Y-%m-%d"]
+      downloads:
+        - klick_in_zeile: "a:has-text('PDF'), button:has-text('PDF'), [title*=PDF i], [aria-label*=Download i]"
+      naechste_seite: "button[aria-label*=next i], button[aria-label*=nächste i]"
+      max_seiten: 10
+
   b2brouter:
     # E-Rechnungen über den Peppol Access Point B2Brouter (API, kein Browser).
     # Jede Firma ist bei B2Brouter ein „Account“ – als Rechnungsprüfer einer je Kunde.
