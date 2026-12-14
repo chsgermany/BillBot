@@ -38,6 +38,7 @@ from playwright.sync_api import Error as PwError
 from playwright.sync_api import Page, TimeoutError as PwTimeout, sync_playwright
 
 import b2brouter
+import zugferd
 import konten
 import lokal
 import zugang
@@ -435,18 +436,61 @@ def ist_api_portal(pk: dict) -> bool:
     return pk.get("art") == "b2brouter"
 
 
-def abrufen_api(konfig: dict, z: Ziel, ablage: Ablage, seit) -> int:
-    """E-Rechnungen über die B2Brouter-API (kein Browser)."""
+def api_client(konfig: dict, z: Ziel) -> b2brouter.Client:
     global _AKTUELL
-    pk = konfig["portale"][z.portal]
-    api = pk.get("api") or {}
+    api = konfig["portale"][z.portal].get("api") or {}
     _AKTUELL = z
     try:
         schluessel = ersetze_variablen(api.get("api_key", "${API_KEY}"))
         basis = ersetze_variablen(api.get("basis_url") or b2brouter.STANDARD_URL)
     finally:
         _AKTUELL = None
-    client = b2brouter.Client(schluessel, basis, str(api["version"]) if api.get("version") else None)
+    return b2brouter.Client(schluessel, basis, str(api["version"]) if api.get("version") else None)
+
+
+def testrechnung(konfig: dict, z: Ziel, datei: Path, kunde: str | None) -> dict:
+    """Spielt eine Rechnungsdatei als empfangene Rechnung in die B2Brouter-Sandbox ein.
+    ZUGFeRD/Factur-X-PDFs: die eingebettete XML wird eingespielt."""
+    client = api_client(konfig, z)
+    if not client.ist_test():
+        raise KonfigFehler("Testrechnungen nur mit einem Sandbox-Schlüssel (beginnt mit test_) – "
+                           "im Echtbetrieb kämen sonst Rechnungen in die Buchhaltung echter Kunden.")
+    inhalt = datei.read_bytes()
+    if zugferd.ist_pdf(inhalt):
+        try:
+            inhalt, name = zugferd.xml_aus_pdf(inhalt)
+        except zugferd.KeinZugferd as e:
+            raise KonfigFehler(str(e))
+        log.info("%s: ZUGFeRD-PDF %s – eingebettete %s wird eingespielt", z.kennung, datei.name, name)
+    elif not zugferd.ist_rechnungs_xml(inhalt):
+        raise KonfigFehler(f"{datei.name} ist weder eine XML-Rechnung (UBL/CII/XRechnung) noch eine ZUGFeRD-PDF")
+    try:
+        accounts = client.konten()
+        if not accounts:
+            raise KonfigFehler("Im B2Brouter-Zugang gibt es noch keinen Account – bitte dort einen Kunden anlegen")
+        if kunde:
+            ziel = next((a for a in accounts if kunde.casefold() in
+                         (str(b2brouter.konto_id(a, "id")).casefold(), b2brouter.konto_name(a).casefold())), None)
+            if not ziel:
+                raise KonfigFehler(f"Kunde '{kunde}' nicht gefunden. Vorhanden: "
+                                   + ", ".join(b2brouter.konto_name(a) for a in accounts))
+        elif len(accounts) == 1:
+            ziel = accounts[0]
+        else:
+            raise KonfigFehler("Mehrere Kunden vorhanden, bitte mit --kunde wählen: "
+                               + ", ".join(b2brouter.konto_name(a) for a in accounts))
+        r = client.importieren(b2brouter.konto_id(ziel, "id"), inhalt)
+    except b2brouter.B2BAnmeldung as e:
+        raise KonfigFehler(str(e))
+    log.info("%s: Testrechnung %s bei %s eingespielt (B2Brouter-ID %s)", z.kennung, r.get("number") or "?",
+             b2brouter.konto_name(ziel), r.get("id") or "?")
+    return r
+
+
+def abrufen_api(konfig: dict, z: Ziel, ablage: Ablage, seit) -> int:
+    """E-Rechnungen über die B2Brouter-API (kein Browser)."""
+    api = konfig["portale"][z.portal].get("api") or {}
+    client = api_client(konfig, z)
     try:
         return b2brouter.abrufen(
             client, ablage, z.portal, z.konto_id, z.ordner, log, seit,
@@ -652,6 +696,10 @@ def main(argv=None) -> int:
     g.add_argument("--nachholen", action="store_true", help="nur offene LP2-Einträge nachtragen")
     g.add_argument("--zugang", metavar="ZIEL", help="Benutzer und Passwort eines Kontos hinterlegen")
     g.add_argument("--konten", action="store_true", help="Portale und Konten auflisten")
+    g.add_argument("--testrechnung", metavar="ZIEL",
+                   help="Rechnungsdatei (--datei) in die B2Brouter-Sandbox einspielen und abrufen")
+    ap.add_argument("--datei", help="für --testrechnung: XML-Rechnung oder ZUGFeRD-PDF")
+    ap.add_argument("--kunde", help="für --testrechnung: B2Brouter-Account (Name oder ID)")
     ap.add_argument("--demo", action="store_true", help="mit dem eingebauten Test-Portal (demo.yaml)")
     ap.add_argument("--konfig", default=str(Path(__file__).with_name("portale.yaml")))
     ap.add_argument("--sichtbar", action="store_true", help="Browserfenster anzeigen")
@@ -659,7 +707,8 @@ def main(argv=None) -> int:
     ap.add_argument("--ohne-lp2", action="store_true", help="nicht in DATEN_SCAN eintragen")
     ap.add_argument("-v", "--ausfuehrlich", action="store_true")
     a = ap.parse_args(argv)
-    if not any([a.abrufen, a.anmelden, a.manuell, a.aufzeichnen, a.nachholen, a.zugang, a.konten, a.demo]):
+    if not any([a.abrufen, a.anmelden, a.manuell, a.aufzeichnen, a.nachholen, a.zugang, a.konten, a.demo,
+                a.testrechnung]):
         ap.error("eine Aktion angeben, z. B. --abrufen alle")
 
     demo_server = None
@@ -701,6 +750,21 @@ def main(argv=None) -> int:
             return zugang_eingeben(konfig, ziele_waehlen(konfig, a.zugang, nur_aktive=False)[0])
 
         if a.nachholen:
+            return 1 if lp2_nachtragen(konfig, status) < 0 else 0
+
+        if a.testrechnung:
+            z = ziele_waehlen(konfig, a.testrechnung, nur_aktive=False)[0]
+            if not ist_api_portal(konfig["portale"][z.portal]):
+                raise KonfigFehler("Testrechnungen gibt es nur für E-Rechnungen (B2Brouter)")
+            if not a.datei or not Path(a.datei).is_file():
+                raise KonfigFehler("Bitte mit --datei eine XML-Rechnung oder ZUGFeRD-PDF angeben")
+            try:
+                testrechnung(konfig, z, Path(a.datei), a.kunde)
+                n = abrufen_api(konfig, z, ablage, None)
+                log.info("%s: fertig, %d neue Datei(en)", z.kennung, n)
+            except b2brouter.B2BFehler as e:
+                log.error("%s: %s", z.kennung, e)
+                return 1
             return 1 if lp2_nachtragen(konfig, status) < 0 else 0
 
         if a.aufzeichnen:

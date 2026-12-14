@@ -222,6 +222,8 @@ dialog fieldset{border:0;margin:0;padding:0;display:grid;gap:.9rem}
 dialog legend{font-weight:700;margin-bottom:.4rem;color:var(--stahl);font-size:.9rem}
 dialog .haken{display:flex;flex-direction:row;align-items:center;gap:.5rem;font-weight:400}
 dialog input:not([type=checkbox]){width:100%;min-width:0}
+dialog select{padding:.5rem .6rem;border:1px solid var(--linie);border-radius:var(--r-klein);font-weight:400;background:var(--weiss)}
+dialog input[type=file]{padding:.4rem}
 dialog input{padding:.55rem .7rem;border:1px solid var(--linie);border-radius:var(--r-klein);font-weight:400}
 dialog .feldhinweis{font-weight:400;font-size:.85rem;color:var(--stahl)}
 dialog .feldhinweis.ok{color:var(--ok)}
@@ -342,12 +344,35 @@ dialog .warnung{background:var(--warn-hell);color:#6B3F00;padding:.6rem .75rem;b
     </div>
   </form>
 </dialog>
+<dialog id="test-dialog" aria-labelledby="test-titel" style="--spurfarbe:var(--spur-b2brouter)">
+  <form method="dialog" id="test-form">
+    <h2 id="test-titel" data-t="test_titel">Testrechnung einspielen</h2>
+    <p class="ort" data-t="test_text">Die Datei wird in der B2Brouter-Sandbox als empfangene Rechnung angelegt und gleich abgerufen. Nur mit Sandbox-Schlüssel (test_…).</p>
+    <p class="warnung" id="test-warnung" hidden></p>
+    <label><span data-t="test_kunde">Kunde (B2Brouter-Account)</span>
+      <select name="kunde" id="test-kunde" required></select></label>
+    <label><span data-t="test_datei">Rechnungsdatei</span>
+      <input type="file" name="datei" id="test-datei" accept=".xml,.pdf,application/xml,text/xml,application/pdf" required>
+      <span class="feldhinweis" data-t="test_datei_h">XRechnung oder UBL als XML, oder ZUGFeRD/Factur-X als PDF. Beispiele liegen im Ordner „beispiele“.</span></label>
+    <div class="reihe">
+      <button type="button" class="knopf" id="test-abbrechen" data-t="z_abbrechen">Abbrechen</button>
+      <button type="submit" class="knopf haupt" id="test-los" data-t="test_los">Einspielen und abrufen</button>
+    </div>
+  </form>
+</dialog>
 <div class="meldung" id="meldung" role="status" hidden></div>
 
 <script>
 "use strict";
 const T = {
   de: {
+    m_test:"Testrechnung einspielen", m_test_h:"XML oder ZUGFeRD-PDF in die Sandbox, dann abrufen",
+    test_titel:"Testrechnung einspielen", test_text:"Die Datei wird in der B2Brouter-Sandbox als empfangene Rechnung angelegt und gleich abgerufen. Nur mit Sandbox-Schlüssel (test_…).",
+    test_kunde:"Kunde (B2Brouter-Account)", test_datei:"Rechnungsdatei", test_los:"Einspielen und abrufen",
+    test_datei_h:"XRechnung oder UBL als XML, oder ZUGFeRD/Factur-X als PDF. Beispiele liegen im Ordner „beispiele“.",
+    test_laden:"Kunden werden geladen …", test_kein_test:"Der hinterlegte API-Schlüssel ist kein Sandbox-Schlüssel. Testrechnungen sind nur mit einem Schlüssel möglich, der mit test_ beginnt – sonst landeten sie bei echten Kunden.",
+    test_keine_kunden:"In der Sandbox gibt es noch keinen Account. Bitte bei B2Brouter zuerst einen Kunden anlegen.",
+    a_testrechnung:"Testrechnung",
     alle_abrufen:"Alle Portale abrufen", portale:"Portale",
     demo_hinweis:"Demo mit dem eingebauten Test-Portal. Es werden keine echten Rechnungen geladen und nichts an LP2 übergeben.",
     lp2_nachholen:"An LP2 übergeben", rechnungen:"Rechnungen", suche_label:"Suche", suche:"Rechnungsnummer oder Dateiname",
@@ -408,6 +433,13 @@ const T = {
         (lp2 ? (o ? `, <strong>${o}</strong> davon noch nicht an LP2 übergeben.` : ", alle an LP2 übergeben.") : ". Die Übergabe an LP2 ist ausgeschaltet.")
   },
   en: {
+    m_test:"Upload test invoice", m_test_h:"XML or ZUGFeRD PDF into the sandbox, then fetch",
+    test_titel:"Upload test invoice", test_text:"The file is created as a received invoice in the B2Brouter sandbox and fetched right away. Sandbox key (test_…) only.",
+    test_kunde:"Customer (B2Brouter account)", test_datei:"Invoice file", test_los:"Upload and fetch",
+    test_datei_h:"XRechnung or UBL as XML, or ZUGFeRD/Factur-X as PDF. Samples are in the “beispiele” folder.",
+    test_laden:"Loading customers …", test_kein_test:"The stored API key is not a sandbox key. Test invoices only work with a key starting with test_ – otherwise they would reach real customers.",
+    test_keine_kunden:"The sandbox has no account yet. Please create a customer in B2Brouter first.",
+    a_testrechnung:"Test invoice",
     alle_abrufen:"Fetch all portals", portale:"Portals",
     demo_hinweis:"Demo with the built-in test portal. No real invoices are fetched and nothing is sent to LP2.",
     lp2_nachholen:"Send to LP2", rechnungen:"Invoices", suche_label:"Search", suche:"Invoice number or file name",
@@ -468,6 +500,13 @@ const T = {
         (lp2 ? (o ? `, <strong>${o}</strong> not yet sent to LP2.` : ", all sent to LP2.") : ". Sending to LP2 is switched off.")
   },
   fr: {
+    m_test:"Importer une facture de test", m_test_h:"XML ou PDF ZUGFeRD dans le sandbox, puis récupérer",
+    test_titel:"Importer une facture de test", test_text:"Le fichier est créé comme facture reçue dans le sandbox B2Brouter puis récupéré aussitôt. Uniquement avec une clé sandbox (test_…).",
+    test_kunde:"Client (compte B2Brouter)", test_datei:"Fichier de facture", test_los:"Importer et récupérer",
+    test_datei_h:"XRechnung ou UBL en XML, ou ZUGFeRD/Factur-X en PDF. Des exemples se trouvent dans le dossier « beispiele ».",
+    test_laden:"Chargement des clients …", test_kein_test:"La clé API enregistrée n’est pas une clé sandbox. Les factures de test ne fonctionnent qu’avec une clé commençant par test_, sinon elles arriveraient chez de vrais clients.",
+    test_keine_kunden:"Le sandbox ne contient encore aucun compte. Créez d’abord un client dans B2Brouter.",
+    a_testrechnung:"Facture de test",
     alle_abrufen:"Récupérer tous les portails", portale:"Portails",
     demo_hinweis:"Démo avec le portail de test intégré. Aucune vraie facture n’est récupérée et rien n’est transmis à LP2.",
     lp2_nachholen:"Transmettre à LP2", rechnungen:"Factures", suche_label:"Recherche", suche:"Numéro de facture ou nom de fichier",
@@ -619,6 +658,8 @@ function kontoHtml(p, k, lauf, sperre, opt = {}) {
         <button class="knopf" type="button" aria-haspopup="true" aria-expanded="false" data-mehr="${esc(menue)}" aria-label="${esc(t("mehr"))} ${esc(p.name)} ${esc(kontoName(k))}">${PUNKTE}</button>
         <div class="mehr-liste" hidden data-liste="${esc(menue)}">
           <button type="button" data-konto="${esc(ziel)}"><span>${esc(t("m_bearbeiten"))}<small>${esc(t("m_bearbeiten_h"))}</small></span></button>
+          ${api && !demo ? `<hr>
+          <button type="button" data-testrechnung="${esc(ziel)}" ${sperre?"disabled":""}><span>${esc(t("m_test"))}<small>${esc(t("m_test_h"))}</small></span></button>` : ""}
           ${api ? "" : `<hr>
           <button type="button" data-aktion="abrufen" data-sichtbar="1" data-portal="${esc(ziel)}" ${gesperrt}><span>${esc(t("m_sichtbar"))}<small>${esc(t("m_sichtbar_h"))}</small></span></button>`}
           ${demo || api ? "" : `
@@ -810,6 +851,8 @@ document.addEventListener("click", e => {
   if (mehr) { const offen = zustand.offenesMenue === mehr.dataset.mehr; schliesseMenue(); if (!offen) oeffneMenue(mehr.dataset.mehr); return; }
   const kk = e.target.closest("[data-konto]");
   if (kk) { schliesseMenue(); const [pk, kid] = kk.dataset.konto.split(":"); zeigeKonto(pk, kid); return; }
+  const tr = e.target.closest("[data-testrechnung]");
+  if (tr && !tr.disabled) { schliesseMenue(); zeigeTest(tr.dataset.testrechnung); return; }
   const ak = e.target.closest("[data-adresse]");
   if (ak) { schliesseMenue(); zeigeAdresse(ak.dataset.adresse); return; }
   const nk = e.target.closest("[data-neues-konto]");
@@ -906,6 +949,41 @@ $("#konto-entfernen").addEventListener("click", async () => {
   } catch(err) { meldung(err.message, true); }
 });
 $("#konto-dialog").addEventListener("close", () => { $("#konto-felder").innerHTML = ""; });
+
+/* Testrechnung in die B2Brouter-Sandbox einspielen */
+let testZiel = null;
+async function zeigeTest(ziel) {
+  testZiel = ziel;
+  const [portal, konto] = ziel.split(":"), dlg = $("#test-dialog"), sel = $("#test-kunde"), warn = $("#test-warnung");
+  $("#test-form").reset(); warn.hidden = true;
+  sel.innerHTML = `<option value="">${esc(t("test_laden"))}</option>`; sel.disabled = true; $("#test-los").disabled = true;
+  dlg.showModal();
+  let d;
+  try { d = await api(`/api/b2b/kunden?portal=${encodeURIComponent(portal)}&konto=${encodeURIComponent(konto)}`); }
+  catch(e) { warn.textContent = e.message; warn.hidden = false; sel.innerHTML = ""; return; }
+  if (!d.test || !d.kunden.length) { warn.textContent = t(d.test ? "test_keine_kunden" : "test_kein_test"); warn.hidden = false; sel.innerHTML = ""; return; }
+  sel.innerHTML = d.kunden.map(k => `<option value="${esc(k.id)}">${esc(k.name)}</option>`).join("");
+  sel.disabled = false; $("#test-los").disabled = false; sel.focus();
+}
+$("#test-abbrechen").addEventListener("click", () => $("#test-dialog").close());
+$("#test-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const datei = $("#test-datei").files[0], kunde = $("#test-kunde").value;
+  if (!datei || !kunde) return;
+  const [portal, konto] = testZiel.split(":");
+  const par = new URLSearchParams({portal, konto, kunde, name: datei.name});
+  $("#test-los").disabled = true;
+  try {
+    const r = await fetch("/api/testrechnung?" + par, {method:"POST", headers:{"Content-Type":"application/octet-stream","X-BillBot":"1"}, body: datei});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.fehler || r.statusText);
+    $("#test-dialog").close();
+    zustand.laufNr = j.nr; zustand.protokollBis = 0; $("#log").innerHTML = "";
+    meldung(t("gestartet", t("a_testrechnung")));
+    await aktualisiere(false);
+  } catch(err) { meldung(err.message, true); }
+  finally { $("#test-los").disabled = false; }
+});
 
 async function starte(aktion, portal, sichtbar) {
   try {

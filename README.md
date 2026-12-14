@@ -219,6 +219,17 @@ Ablauf und Ablage:
   Das behebt `CERTIFICATE_VERIFY_FAILED` mit Python von python.org auf dem Mac und funktioniert auch hinter
   Firmen-Proxys mit eigenem Zertifikat.
 
+**Testrechnung einspielen (Sandbox):** In der Sandbox kommt nichts über das echte Peppol-Netz herein. Unter „…“ am
+B2Brouter-Konto → *Testrechnung einspielen* eine Datei wählen, den Kunden (B2Brouter-Account) auswählen,
+„Einspielen und abrufen“. BillBot legt sie über die API als **empfangene** Rechnung an (`issued=false`) und holt
+sie sofort ab. Im Terminal: `billbot --testrechnung b2brouter --datei beispiele/testrechnung-xrechnung.xml --kunde "Name"`.
+- Dateien: XRechnung/UBL/CII als XML oder **ZUGFeRD/Factur-X als PDF**. Bei ZUGFeRD wird die eingebettete XML
+  (`factur-x.xml` u. ä.) eingespielt; eine reine PDF ohne XML ist keine E-Rechnung und wird abgelehnt.
+- Nur mit Sandbox-Schlüssel (`test_…`, `stag_…`) oder gegen die lokale Nachbildung – mit einem echten Schlüssel
+  verweigert BillBot das, damit keine Testrechnungen bei echten Kunden landen.
+- Beispiele (erfundene Daten): `beispiele/testrechnung-xrechnung.xml`, `beispiele/testrechnung-zugferd.pdf`.
+- Hochgeladene Dateien bleiben zur Nachverfolgung in `rechnungen/_testrechnungen/`.
+
 **Noch offen:** Die Feldnamen der API-Antworten sind nicht vollständig dokumentiert. BillBot liest sie
 tolerant (z. B. `date` oder `issue_date`, Lieferant aus `contact` notfalls per Einzelabruf), sie sollten aber einmal mit einem
 `test_`-Schlüssel gegengeprüft werden.
@@ -244,7 +255,7 @@ python -m pytest tests
 python tests/mock_portal.py 8765        Test-Portal zum Ausprobieren im Browser
 ```
 
-53 Tests. 15 laufen mit echtem Browser gegen ein nachgebildetes Portal: Anmeldung mit
+58 Tests. 15 laufen mit echtem Browser gegen ein nachgebildetes Portal: Anmeldung mit
 Cookie-Banner, Aktionen-Menü (PDF) und direkter CSV-Link, zwei Seiten, kein
 Doppeltes, Sitzung wiederverwenden, Datumsfilter, Captcha hält an, falsches
 Passwort, fehlende oder leere Zugangsdaten, Portalname in Großbuchstaben, LP2 nicht erreichbar mit Nachholen, ohne LP2.
@@ -257,13 +268,14 @@ zwei Konten mit eigenen Zugangsdaten und Ordnern, ein Konto ohne Daten stoppt di
 nicht, pausiertes Konto, Umstellung einer alten Statusdatei.
 10 prüfen die Portaladresse und das Neuladen (eigene Adresse geht vor, Zurücksetzen, ungültige Adressen,
 Abruf mit eigener Adresse, Oberfläche) und die Sperre durch die Bot-Erkennung (Code 4).
-10 prüfen B2Brouter gegen eine nachgebildete API (`tests/mock_b2brouter.py`): Ablage je Kunde mit
+15 prüfen B2Brouter gegen eine nachgebildete API (`tests/mock_b2brouter.py`): Ablage je Kunde mit
 Original und PDF-Ansicht, Metadaten in DATEN_SCAN, Quittieren, kein Doppeltes, neue Rechnung,
-Auswahl von Accounts, Datumsfilter, falscher oder fehlender Schlüssel, 429 mit Wiederholung, Ansicht nach Kunden.
+Auswahl von Accounts, Datumsfilter, falscher oder fehlender Schlüssel, 429 mit Wiederholung, Ansicht nach Kunden,
+Testrechnung als XML und ZUGFeRD-PDF (Terminal und Oberfläche), Fehlerfälle, nur mit Sandbox-Schlüssel.
 Der Modus `--manuell` ist nicht automatisch getestet (braucht ein Fenster).
 
 ## Lizenzen der Abhängigkeiten
 
-Playwright (Apache-2.0), PyYAML (MIT), pyodbc (MIT-0), keyring (MIT), truststore (MIT), pytest (MIT).
+Playwright (Apache-2.0), PyYAML (MIT), pyodbc (MIT-0), keyring (MIT), truststore (MIT), pypdf (BSD-3-Clause), pytest (MIT).
 Die B2Brouter-Anbindung nutzt nur die Python-Standardbibliothek (urllib); B2Brouter selbst ist ein
 kostenpflichtiger Dienst mit eigenem Vertrag.

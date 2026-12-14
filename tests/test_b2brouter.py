@@ -185,3 +185,82 @@ def test_ansicht_nach_kunden(umgebung):
     assert {r["rechnungsnr"] for r in app.rechnungen(kunde="Kunde Süd AG")} == {"8800123"}
     assert app.rechnungen(kunde="-") == []
     assert len(app.rechnungen()) == 6
+
+
+BEISPIELE = HIER.parent / "beispiele"
+
+
+def test_testrechnung_xml_einspielen_und_abrufen(umgebung):
+    datei, tmp, db = umgebung
+    assert lauf(datei, "--testrechnung", "b2brouter", "--datei", str(BEISPIELE / "testrechnung-xrechnung.xml"),
+                "--kunde", "Kunde Süd AG") == 0
+    imp = mock_b2brouter.ZUSTAND.importe
+    assert imp == [dict(konto=202, typ="application/octet-stream", issued="false", send_after_import="false")]
+    assert "Kunde Süd AG/2026/TEST-2026-0001_original.xml" in dateien(tmp)
+    assert b"Musterspedition" in (tmp / "ablage/b2brouter/Kunde Süd AG/2026/TEST-2026-0001_original.xml").read_bytes()
+    zeile = sqlite3.connect(db).execute(
+        "SELECT LIEFERANT, BETRAG FROM DATEN_SCAN WHERE REFERENZ='TEST-2026-0001' AND ART='E-Rechnung'").fetchone()
+    assert zeile == ("Musterspedition Test GmbH", "1011.5")
+
+
+def test_testrechnung_zugferd_pdf(umgebung):
+    datei, tmp, _ = umgebung
+    assert lauf(datei, "--testrechnung", "b2brouter", "--datei", str(BEISPIELE / "testrechnung-zugferd.pdf"),
+                "--kunde", "101") == 0
+    # eingespielt wird die eingebettete XML, nicht die PDF
+    assert "Kunde Nord GmbH/2026/TEST-2026-0002_original.xml" in dateien(tmp)
+    log = next((tmp / "protokoll").glob("abruf_*.log")).read_text(encoding="utf-8")
+    assert "ZUGFeRD-PDF testrechnung-zugferd.pdf – eingebettete factur-x.xml" in log
+
+
+def test_testrechnung_fehlerfaelle(umgebung, tmp_path):
+    datei, tmp, _ = umgebung
+    beispiel = str(BEISPIELE / "testrechnung-xrechnung.xml")
+    # mehrere Kunden, keiner gewählt
+    assert lauf(datei, "--testrechnung", "b2brouter", "--datei", beispiel) == 2
+    assert lauf(datei, "--testrechnung", "b2brouter", "--datei", beispiel, "--kunde", "Gibt es nicht") == 2
+    # reine PDF ohne XML
+    from pypdf import PdfWriter
+    pdf = tmp_path / "nur.pdf"
+    w = PdfWriter(); w.add_blank_page(200, 200); w.write(pdf)
+    assert lauf(datei, "--testrechnung", "b2brouter", "--datei", str(pdf), "--kunde", "101") == 2
+    (tmp_path / "x.txt").write_text("hallo")
+    assert lauf(datei, "--testrechnung", "b2brouter", "--datei", str(tmp_path / "x.txt"), "--kunde", "101") == 2
+    assert mock_b2brouter.ZUSTAND.importe == []
+    log = "".join(p.read_text(encoding="utf-8") for p in (tmp / "protokoll").glob("abruf_*.log"))
+    assert "keine eingebettete XML-Rechnung" in log and "Mehrere Kunden" in log
+
+
+def test_testrechnung_nur_in_der_sandbox():
+    import b2brouter
+    assert b2brouter.Client("test_abc").ist_test()
+    assert b2brouter.Client("stag_abc", "https://api-staging.b2brouter.net").ist_test()
+    assert b2brouter.Client("egal", "http://127.0.0.1:8790").ist_test()
+    assert not b2brouter.Client("prod_abc").ist_test()
+    assert not b2brouter.Client("abc123").ist_test()
+
+
+def test_testrechnung_ueber_die_oberflaeche(umgebung):
+    import time
+    import keyring
+    import billbot_web
+    from test_zugang import Speicher
+    keyring.set_keyring(Speicher())
+    datei, tmp, _ = umgebung
+    app = billbot_web.BillBotWeb(datei, demo=False)
+    d = app.b2b_kunden("b2brouter", "standard")
+    assert d["test"] and [k["name"] for k in d["kunden"]] == ["Kunde Nord GmbH", "Kunde Süd AG"]
+    with pytest.raises(ValueError):
+        app.starten("testrechnung", "b2brouter", False, None)          # nur mit Datei
+    with pytest.raises(ValueError):
+        app.testrechnung_starten("b2brouter", "standard", "202", "leer.xml", b"")
+    app.testrechnung_starten("b2brouter", "standard", "202", "../../böse name.pdf",
+                             (BEISPIELE / "testrechnung-zugferd.pdf").read_bytes())
+    for _ in range(300):
+        if app.lauf.code is not None:
+            break
+        time.sleep(0.1)
+    assert app.lauf.code == 0, list(app.lauf.zeilen) if hasattr(app.lauf, "zeilen") else None
+    assert "Kunde Süd AG/2026/TEST-2026-0002_original.xml" in dateien(tmp)
+    hochgeladen = list((tmp / "ablage" / "_testrechnungen").iterdir())
+    assert len(hochgeladen) == 1 and hochgeladen[0].parent.name == "_testrechnungen"

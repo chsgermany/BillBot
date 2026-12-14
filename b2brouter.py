@@ -75,7 +75,8 @@ class Client:
         self._ssl: ssl.SSLContext | None = None
 
     # -------------------------------------------------------------- HTTP
-    def _anfrage(self, methode: str, pfad: str, parameter: dict | None = None, roh: bool = False):
+    def _anfrage(self, methode: str, pfad: str, parameter: dict | None = None, roh: bool = False,
+                 inhalt: bytes | None = None, inhalt_typ: str | None = None):
         url = self.basis_url + pfad
         if parameter:
             url += "?" + urllib.parse.urlencode({k: v for k, v in parameter.items() if v is not None})
@@ -83,7 +84,9 @@ class Client:
                 "User-Agent": "BillBot"}
         if self.version:
             kopf["X-B2B-API-Version"] = self.version
-        daten = b"" if methode == "POST" else None
+        daten = (inhalt if inhalt is not None else b"") if methode == "POST" else None
+        if inhalt_typ:
+            kopf["Content-Type"] = inhalt_typ
         if self._ssl is None and url.startswith("https:"):
             self._ssl = ssl_kontext()
         for versuch in range(1, self.versuche + 1):
@@ -131,6 +134,20 @@ class Client:
                 return
 
     # -------------------------------------------------------------- Endpunkte
+    def importieren(self, konto_id, inhalt: bytes, empfangen: bool = True) -> dict:
+        """Rechnungsdatei (UBL/CII/XRechnung …) in einen Account importieren; empfangen=True legt sie als
+        empfangene Rechnung an (issued=false), wie sie sonst über Peppol hereinkäme."""
+        antwort = self._anfrage("POST", f"/accounts/{konto_id}/invoices/import",
+                                {"issued": "false" if empfangen else "true", "send_after_import": "false"},
+                                inhalt=inhalt, inhalt_typ="application/octet-stream")
+        return (antwort.get("invoice") if isinstance(antwort, dict) and isinstance(antwort.get("invoice"), dict)
+                else antwort) or {}
+
+    def ist_test(self) -> bool:
+        """Sandbox-/Staging-Schlüssel oder lokale Nachbildung – nur dort sind Testrechnungen erlaubt."""
+        host = urllib.parse.urlparse(self.basis_url).hostname or ""
+        return self.api_key.startswith(("test_", "stag_")) or host in ("127.0.0.1", "localhost", "::1")
+
     def konten(self) -> list[dict]:
         return list(self._seiten("/accounts", "accounts", {"query": "-status=9"}))
 

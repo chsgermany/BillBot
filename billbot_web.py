@@ -33,11 +33,12 @@ import yaml
 HIER = Path(__file__).resolve().parent
 sys.path.insert(0, str(HIER))
 
+import b2brouter  # noqa: E402
 import billbot  # noqa: E402
 import konten  # noqa: E402
 import lokal  # noqa: E402
 import zugang  # noqa: E402
-from ablage import Status  # noqa: E402
+from ablage import Status, sicherer_name  # noqa: E402
 from billbot import KonfigFehler, lade_env_datei, lade_konfig  # noqa: E402
 
 NAMEN = {
@@ -50,7 +51,8 @@ NAMEN = {
     "b2brouter": "E-Rechnungen (B2Brouter)",
     "demo": "Test-Portal",
 }
-AKTIONEN = {"abrufen", "anmelden", "manuell", "aufzeichnen", "nachholen"}
+AKTIONEN = {"abrufen", "anmelden", "manuell", "aufzeichnen", "nachholen", "testrechnung"}
+MAX_TESTDATEI = 20 * 1024 * 1024
 CODES = {0: "ok", 1: "fehler", 2: "konfiguration", 3: "anmeldung", 4: "gesperrt", -1: "abgebrochen"}
 
 
@@ -353,9 +355,49 @@ class BillBotWeb:
         konten.entfernen(self.konfig, portal, konto_id)
         return dict(portal=portal, entfernt=konto_id)
 
+    # ------------------------------------------------------------ Testrechnungen (B2Brouter-Sandbox)
+    def _api_ziel(self, portal: str, konto: str):
+        if self.demo:
+            raise ValueError("In der Demo gibt es keine Testrechnungen")
+        pk = self._portal(portal)
+        if not billbot.ist_api_portal(pk):
+            raise ValueError("Testrechnungen gibt es nur für E-Rechnungen (B2Brouter)")
+        try:
+            return billbot.ziele_waehlen(self.konfig, f"{portal}:{konto or konten.STANDARD}", nur_aktive=False)[0]
+        except (billbot.KonfigFehler, IndexError) as e:
+            raise ValueError(str(e) or "Konto nicht gefunden")
+
+    def b2b_kunden(self, portal: str, konto: str) -> dict:
+        """Accounts (Kunden) im B2Brouter-Zugang, für die Auswahl beim Einspielen."""
+        z = self._api_ziel(portal, konto)
+        try:
+            client = billbot.api_client(self.konfig, z)
+            if not client.ist_test():
+                return dict(test=False, kunden=[])
+            kunden = [dict(id=b2brouter.konto_id(a, "id"), name=b2brouter.konto_name(a)) for a in client.konten()]
+        except (billbot.KonfigFehler, b2brouter.B2BFehler) as e:
+            raise ValueError(str(e))
+        return dict(test=True, kunden=sorted(kunden, key=lambda k: k["name"].casefold()))
+
+    def testrechnung_starten(self, portal: str, konto: str, kunde: str, name: str, inhalt: bytes) -> dict:
+        z = self._api_ziel(portal, konto)
+        if not inhalt:
+            raise ValueError("Keine Datei erhalten")
+        if len(inhalt) > MAX_TESTDATEI:
+            raise ValueError("Datei zu groß (höchstens 20 MB)")
+        if not kunde:
+            raise ValueError("Bitte einen Kunden wählen")
+        ordner = self.konfig["ablage_ordner"] / "_testrechnungen"
+        ordner.mkdir(parents=True, exist_ok=True)
+        datei = ordner / f"{datetime.now():%Y%m%d-%H%M%S}_{sicherer_name(Path(name or 'rechnung.xml').name)}"
+        datei.write_bytes(inhalt)
+        return self.starten("testrechnung", z.kennung if ":" in z.kennung else f"{z.portal}:{z.konto_id}",
+                            False, None, extra=["--datei", str(datei), "--kunde", kunde])
+
     # ------------------------------------------------------------ Läufe
-    def starten(self, aktion: str, portal: str | None, sichtbar: bool, seit_tagen: int | None) -> dict:
-        if aktion not in AKTIONEN:
+    def starten(self, aktion: str, portal: str | None, sichtbar: bool, seit_tagen: int | None,
+                extra: list[str] | None = None) -> dict:
+        if aktion not in AKTIONEN or (aktion == "testrechnung") != (extra is not None):
             raise ValueError(f"Unbekannte Aktion {aktion}")
         if aktion != "nachholen":
             if not portal:
@@ -368,7 +410,7 @@ class BillBotWeb:
                     raise ValueError("Kein Konto gefunden")
             except billbot.KonfigFehler as e:
                 raise ValueError(str(e))
-            if aktion != "abrufen" and any(billbot.ist_api_portal(self.konfig["portale"][z.portal]) for z in ziele):
+            if aktion not in ("abrufen", "testrechnung") and any(billbot.ist_api_portal(self.konfig["portale"][z.portal]) for z in ziele):
                 raise ValueError("Dieses Portal wird über die API abgerufen – dafür braucht es keinen Browser")
         befehl = [sys.executable, "-u", str(HIER / "billbot.py")]
         if self.demo:
@@ -378,6 +420,7 @@ class BillBotWeb:
         else:
             befehl += ["--konfig", str(self.konfig_datei)]
             befehl += ["--nachholen"] if aktion == "nachholen" else [f"--{aktion}", portal]
+            befehl += extra or []
         if sichtbar and aktion == "abrufen":
             befehl.append("--sichtbar")
         if seit_tagen and aktion == "abrufen" and not self.demo:
@@ -483,6 +526,11 @@ def handler_fuer(app: BillBotWeb):
                 self._json(app.rechnungen(q.get("q", "").strip(), q.get("portal", ""),
                                           q.get("lp2") == "offen", int(q.get("limit", 500) or 500),
                                           q.get("kunde", "")))
+            elif u.path == "/api/b2b/kunden":
+                try:
+                    self._json(app.b2b_kunden(q.get("portal", ""), q.get("konto", "")))
+                except ValueError as e:
+                    self._json({"fehler": str(e)}, 400)
             elif u.path == "/api/konto":
                 try:
                     self._json(app.konto_lesen(q.get("portal", ""), q.get("konto") or None))
@@ -523,6 +571,20 @@ def handler_fuer(app: BillBotWeb):
             if not self._host_ok() or self.headers.get("X-BillBot") != "1":
                 return self._json({"fehler": "nicht erlaubt"}, 403)
             laenge = int(self.headers.get("Content-Length", "0") or 0)
+            u = urlparse(self.path)
+            if u.path == "/api/testrechnung":
+                # Datei kommt roh im Körper, Angaben in der Adresse
+                if laenge > MAX_TESTDATEI:
+                    return self._json({"fehler": "Datei zu groß (höchstens 20 MB)"}, 413)
+                q = {k: v[0] for k, v in parse_qs(u.query).items()}
+                try:
+                    return self._json(app.testrechnung_starten(q.get("portal", ""), q.get("konto", ""),
+                                                               q.get("kunde", ""), q.get("name", ""),
+                                                               self.rfile.read(laenge)))
+                except ValueError as e:
+                    return self._json({"fehler": str(e)}, 400)
+                except RuntimeError as e:
+                    return self._json({"fehler": str(e)}, 409)
             try:
                 daten = json.loads(self.rfile.read(laenge) or b"{}")
             except ValueError:

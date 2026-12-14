@@ -4,3 +4,4 @@ pyodbc>=5.0
 pytest>=8.0
 keyring>=25.0
 truststore>=0.9
+pypdf>=4.0
