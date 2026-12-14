@@ -259,3 +259,22 @@ portale:
           optional: true
       naechste_seite: "button[aria-label*=next i], button[aria-label*=nächste i], a[title*=Next i]"
       max_seiten: 10
+
+  b2brouter:
+    # E-Rechnungen über den Peppol Access Point B2Brouter (API, kein Browser).
+    # Jede Firma ist bei B2Brouter ein „Account“ – als Rechnungsprüfer einer je Kunde.
+    # BillBot holt die empfangenen Rechnungen aller Accounts und legt sie im Ordner
+    # des Kontos unter <Kunde>/<Jahr>/ ab: Originaldatei (XRechnung/UBL/ZUGFeRD) und
+    # eine lesbare PDF-Ansicht. Den API-Schlüssel beim Konto in der Oberfläche hinterlegen.
+    art: b2brouter
+    aktiv: true
+    quelle: PEPPOL
+    start_url: https://app.b2brouter.net/
+    api:
+      basis_url: https://api.b2brouter.net        # Sandbox-Schlüssel (test_…) ebenfalls hier; Staging: https://api-staging.b2brouter.net
+      api_key: "${API_KEY}"
+      version: ""                                 # leer = API-Version der B2Brouter-Gruppe
+      konten: alle                                # oder Liste von Account-IDs bzw. -Namen
+      pdf_ansicht: true                           # zusätzlich PDF-Ansicht ablegen (von B2Brouter erzeugt)
+      quittieren: true                            # abgeholte Rechnungen bei B2Brouter quittieren (ack)
+      konto_feld: id                              # Feld mit der Account-ID für die Pfade (id oder identifier)

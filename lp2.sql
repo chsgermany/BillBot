@@ -11,6 +11,17 @@
 --   :status        Startstatus für den Daten-Scan (Vorgabe: NEU)
 --   :konto         Kennung des Kundenkontos (z. B. standard, werk2)
 --   :konto_name    Name des Kundenkontos (z. B. Werk 2)
+-- Nur bei E-Rechnungen (B2Brouter/Peppol) gefüllt, sonst NULL:
+--   :extern_id       Rechnungs-ID bei B2Brouter
+--   :art             E-Rechnung (rechtsgültige Datei) oder Ansicht (PDF-Darstellung)
+--   :kunde           Name des Kunden (B2Brouter-Account), an den die Rechnung ging
+--   :kunde_id        ID des B2Brouter-Accounts
+--   :kunde_ustid     USt-IdNr. des Kunden
+--   :lieferant       Rechnungssteller (z. B. DHL Express Germany GmbH)
+--   :lieferant_ustid USt-IdNr. des Rechnungsstellers
+--   :rechnungsdatum  Rechnungsdatum (JJJJ-MM-TT)
+--   :betrag          Rechnungsbetrag brutto
+--   :waehrung        Währung, z. B. EUR
 
 -- name: daten_scan_vorhanden
 SELECT 1 FROM DATEN_SCAN WHERE PRUEFSUMME = :pruefsumme;

@@ -191,6 +191,41 @@ Was dann geht:
   oder EDI/XML, FedEx Billing Online verschickt Rechnungen per E-Mail, DHL Express ebenso.
   Solche E-Mails kann der Mail Analyzer (LP2 DATEN_SCAN) verarbeiten.
 
+## E-Rechnungen über B2Brouter (Peppol)
+
+Neben den Portalen holt BillBot E-Rechnungen aus **B2Brouter** ab. Dafür ist kein Browser
+nötig: BillBot spricht die B2Brouter-API direkt an (nur Python-Standardbibliothek).
+
+Einrichten:
+
+1. Bei B2Brouter ein Konto anlegen. Für jeden Kunden, dessen Rechnungen ihr prüft, legt ihr dort
+   einen eigenen Account an (bzw. registriert dessen Peppol-ID, siehe Konzept).
+2. Unter *Developers* einen API-Schlüssel erzeugen. Schlüssel aus der Testumgebung beginnen mit
+   `test_` und laufen gegen dieselbe Adresse.
+3. In der Oberfläche bei „E-Rechnungen (B2Brouter)“ → *Konto bearbeiten* den API-Schlüssel eintragen
+   (oder `B2BROUTER_API_KEY` in der `.env`, oder `billbot --zugang b2brouter`).
+4. Abrufen: Knopf in der Oberfläche oder `billbot --abrufen b2brouter`.
+
+Ablauf und Ablage:
+
+- BillBot liest alle B2Brouter-Accounts und je Account die **empfangenen** Rechnungen
+  (`type=ReceivedInvoice`, mit `--seit-tagen` als `date_from`).
+- Abgelegt wird je Kunde: `<Ablageordner>/<Kunde>/<jahr>/<Rechnungsnummer>.xml` – die
+  rechtsgültige Originaldatei (UBL/CII) – und daneben `<Rechnungsnummer>_ansicht.pdf`.
+- In DATEN_SCAN kommen zusätzlich Kunde, Lieferant, USt-IdNr., Betrag, Währung,
+  Rechnungsdatum, B2Brouter-ID und Art (E-Rechnung/Ansicht), siehe `lp2.sql`.
+- Danach wird jede Rechnung bei B2Brouter **quittiert** (`ack`), sie erscheint dort dann nicht
+  mehr als neu. Doppelte erkennt BillBot zusätzlich selbst an der B2Brouter-ID.
+- Einstellungen in `portale.yaml` unter `b2brouter.api`: `konten` (`alle` oder Liste von
+  Account-Namen/-IDs), `pdf_ansicht`, `quittieren`, `basis_url` (Staging:
+  `https://api-staging.b2brouter.net`).
+- Bei zu vielen Anfragen (429) oder Serverfehlern wartet BillBot und versucht es erneut.
+  Ein abgelehnter Schlüssel endet mit Code 2.
+
+**Noch offen:** Die Feldnamen der API-Antworten sind nicht vollständig dokumentiert. BillBot liest sie
+tolerant (z. B. `date` oder `issue_date`, Lieferant aus `contact` notfalls per Einzelabruf), sie sollten aber einmal mit einem
+`test_`-Schlüssel gegengeprüft werden.
+
 ## Ablage und LP2
 
 - Dateien: `<Ordner des Kontos>/<jahr>/<Rechnungsnummer>[_<Originalname>].<endung>`;
@@ -212,7 +247,7 @@ python -m pytest tests
 python tests/mock_portal.py 8765        Test-Portal zum Ausprobieren im Browser
 ```
 
-43 Tests. 15 laufen mit echtem Browser gegen ein nachgebildetes Portal: Anmeldung mit
+52 Tests. 15 laufen mit echtem Browser gegen ein nachgebildetes Portal: Anmeldung mit
 Cookie-Banner, Aktionen-Menü (PDF) und direkter CSV-Link, zwei Seiten, kein
 Doppeltes, Sitzung wiederverwenden, Datumsfilter, Captcha hält an, falsches
 Passwort, fehlende oder leere Zugangsdaten, Portalname in Großbuchstaben, LP2 nicht erreichbar mit Nachholen, ohne LP2.
@@ -225,8 +260,13 @@ zwei Konten mit eigenen Zugangsdaten und Ordnern, ein Konto ohne Daten stoppt di
 nicht, pausiertes Konto, Umstellung einer alten Statusdatei.
 10 prüfen die Portaladresse und das Neuladen (eigene Adresse geht vor, Zurücksetzen, ungültige Adressen,
 Abruf mit eigener Adresse, Oberfläche) und die Sperre durch die Bot-Erkennung (Code 4).
+9 prüfen B2Brouter gegen eine nachgebildete API (`tests/mock_b2brouter.py`): Ablage je Kunde mit
+Original und PDF-Ansicht, Metadaten in DATEN_SCAN, Quittieren, kein Doppeltes, neue Rechnung,
+Auswahl von Accounts, Datumsfilter, falscher oder fehlender Schlüssel, 429 mit Wiederholung.
 Der Modus `--manuell` ist nicht automatisch getestet (braucht ein Fenster).
 
 ## Lizenzen der Abhängigkeiten
 
 Playwright (Apache-2.0), PyYAML (MIT), pyodbc (MIT-0), keyring (MIT), pytest (MIT).
+Die B2Brouter-Anbindung nutzt nur die Python-Standardbibliothek (urllib); B2Brouter selbst ist ein
+kostenpflichtiger Dienst mit eigenem Vertrag.

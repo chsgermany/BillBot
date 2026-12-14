@@ -124,7 +124,7 @@ def loeschen(name: str, portal: str | None = None, konto: str | None = None) -> 
 
 
 def variablen(portal_konfig: dict) -> list[str]:
-    """Alle ${VAR} aus Start-URL, Anmeldung und Weg zur Liste eines Portals, in Reihenfolge."""
+    """Alle ${VAR} aus Start-URL, Anmeldung, Weg zur Liste und API-Einstellungen eines Portals."""
     gefunden: list[str] = []
 
     def durchsuche(x):
@@ -142,6 +142,7 @@ def variablen(portal_konfig: dict) -> list[str]:
     durchsuche(portal_konfig.get("start_url"))
     durchsuche(portal_konfig.get("anmeldung"))
     durchsuche(portal_konfig.get("zur_liste"))
+    durchsuche(portal_konfig.get("api"))
     return gefunden
 
 

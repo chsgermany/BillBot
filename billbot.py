@@ -37,6 +37,7 @@ import yaml
 from playwright.sync_api import Error as PwError
 from playwright.sync_api import Page, TimeoutError as PwTimeout, sync_playwright
 
+import b2brouter
 import konten
 import lokal
 import zugang
@@ -430,6 +431,32 @@ def abrufen(pw, konfig: dict, z: Ziel, ablage: Ablage, sichtbar: bool, seit) -> 
         kontext.close()
 
 
+def ist_api_portal(pk: dict) -> bool:
+    return pk.get("art") == "b2brouter"
+
+
+def abrufen_api(konfig: dict, z: Ziel, ablage: Ablage, seit) -> int:
+    """E-Rechnungen über die B2Brouter-API (kein Browser)."""
+    global _AKTUELL
+    pk = konfig["portale"][z.portal]
+    api = pk.get("api") or {}
+    _AKTUELL = z
+    try:
+        schluessel = ersetze_variablen(api.get("api_key", "${API_KEY}"))
+        basis = ersetze_variablen(api.get("basis_url") or b2brouter.STANDARD_URL)
+    finally:
+        _AKTUELL = None
+    client = b2brouter.Client(schluessel, basis, str(api["version"]) if api.get("version") else None)
+    try:
+        return b2brouter.abrufen(
+            client, ablage, z.portal, z.konto_id, z.ordner, log, seit,
+            nur_konten=api.get("konten") if isinstance(api.get("konten"), list) else None,
+            pdf_ansicht=api.get("pdf_ansicht", True), quittieren=api.get("quittieren", True),
+            konto_feld=api.get("konto_feld", "id"))
+    except b2brouter.B2BAnmeldung as e:
+        raise KonfigFehler(str(e))
+
+
 def manuell(pw, konfig: dict, z: Ziel, ablage: Ablage) -> int:
     """Sichtbarer Browser mit gespeicherter Sitzung. Jede Datei, die der Benutzer
     herunterlädt, wird abgelegt. Ende: Browserfenster schließen."""
@@ -483,6 +510,10 @@ def manuell(pw, konfig: dict, z: Ziel, ablage: Ablage) -> int:
 
 # --------------------------------------------------------------------------- LP2
 
+META_FELDER = ("extern_id", "kunde", "kunde_id", "kunde_ustid", "lieferant", "lieferant_ustid",
+               "rechnungsdatum", "betrag", "waehrung", "art")
+
+
 def lp2_nachtragen(konfig: dict, status: Status) -> int:
     lk = konfig.get("lp2") or {}
     if not lk.get("aktiv"):
@@ -497,11 +528,14 @@ def lp2_nachtragen(konfig: dict, status: Status) -> int:
         return -1
     fehler = 0
     try:
-        for portal, konto_id, nr, datei, pruef in offen:
+        for portal, konto_id, nr, datei, pruef, meta in offen:
             pfad = Path(datei)
             quelle = (konfig["portale"].get(portal) or {}).get("quelle", portal.upper())
             k = konten.finden(konfig, portal, konto_id) if portal in konfig["portale"] else None
-            werte = dict(quelle=quelle, referenz=nr, dateiname=pfad.name, pfad=str(pfad),
+            # Zusatzangaben (bei E-Rechnungen: Lieferant, Kunde, Betrag …); fehlen sie, ist der Wert NULL
+            werte = {f: None for f in META_FELDER}
+            werte.update({f: meta.get(f) for f in META_FELDER if f in meta})
+            werte.update(quelle=quelle, referenz=nr, dateiname=pfad.name, pfad=str(pfad),
                          konto=konto_id, konto_name=(k or {}).get("name", konto_id),
                          pruefsumme=pruef, dateityp=pfad.suffix.lstrip(".").upper(),
                          erstellt=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
@@ -672,6 +706,8 @@ def main(argv=None) -> int:
         if a.aufzeichnen:
             global _AKTUELL
             z = ziele_waehlen(konfig, a.aufzeichnen, nur_aktive=False)[0]
+            if ist_api_portal(konfig["portale"][z.portal]):
+                raise KonfigFehler(f"{z.portal} wird über die API abgerufen – es gibt keine Klickpfade")
             profil = z.profil
             profil.mkdir(parents=True, exist_ok=True)
             _AKTUELL = z
@@ -697,6 +733,8 @@ def main(argv=None) -> int:
         with sync_playwright() as pw:
             if a.anmelden or a.manuell:
                 z = ziele_waehlen(konfig, a.anmelden or a.manuell, nur_aktive=False)[0]
+                if ist_api_portal(konfig["portale"][z.portal]):
+                    raise KonfigFehler(f"{z.portal} wird über die API abgerufen – Anmelden im Browser ist nicht nötig")
                 n = manuell(pw, konfig, z, ablage)
                 log.info("%s: %d Datei(en) abgelegt, Sitzung gespeichert", z.kennung, n)
             else:
@@ -706,7 +744,10 @@ def main(argv=None) -> int:
                     log.warning("Keine aktiven Konten für '%s'", a.abrufen)
                 for z in ziele:
                     try:
-                        n = abrufen(pw, konfig, z, ablage, a.sichtbar, seit)
+                        if ist_api_portal(konfig["portale"][z.portal]):
+                            n = abrufen_api(konfig, z, ablage, seit)
+                        else:
+                            n = abrufen(pw, konfig, z, ablage, a.sichtbar, seit)
                         log.info("%s: fertig, %d neue Datei(en)", z.kennung, n)
                     except PortalGesperrt as e:
                         log.error(str(e))
@@ -721,6 +762,9 @@ def main(argv=None) -> int:
                         log.error("%s: %s", z.kennung, e)
                         if code in (0, 3):
                             code = 2
+                    except b2brouter.B2BFehler as e:
+                        log.error("%s: %s", z.kennung, e)
+                        code = 1
                     except Exception as e:
                         log.exception("%s: Abruf fehlgeschlagen: %s", z.kennung, e)
                         code = 1

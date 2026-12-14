@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import shutil
 import sqlite3
@@ -48,11 +49,21 @@ class Status:
         spalten = {r[1] for r in self.db.execute("PRAGMA table_info(geladen)")}
         if "konto" not in spalten:  # Statusdatei aus der Zeit vor den Konten
             self.db.execute("ALTER TABLE geladen ADD COLUMN konto TEXT NOT NULL DEFAULT 'standard'")
+        if "extern_id" not in spalten:  # Kennung beim Dienstleister, z. B. Rechnungs-ID bei B2Brouter
+            self.db.execute("ALTER TABLE geladen ADD COLUMN extern_id TEXT")
+        if "meta" not in spalten:       # weitere Angaben (Lieferant, Kunde, Betrag …) als JSON
+            self.db.execute("ALTER TABLE geladen ADD COLUMN meta TEXT")
         self.db.commit()
 
     def hat_rechnung(self, portal: str, konto: str, rechnungsnr: str) -> bool:
         r = self.db.execute(
             "SELECT 1 FROM geladen WHERE portal=? AND konto=? AND rechnungsnr=?", (portal, konto, rechnungsnr)
+        ).fetchone()
+        return r is not None
+
+    def hat_extern(self, portal: str, konto: str, extern_id: str) -> bool:
+        r = self.db.execute(
+            "SELECT 1 FROM geladen WHERE portal=? AND konto=? AND extern_id=?", (portal, konto, str(extern_id))
         ).fetchone()
         return r is not None
 
@@ -62,18 +73,32 @@ class Status:
         ).fetchone()
         return r is not None
 
-    def eintragen(self, portal: str, konto: str, rechnungsnr: str, datei: Path, pruefsumme: str) -> None:
+    def eintragen(self, portal: str, konto: str, rechnungsnr: str, datei: Path, pruefsumme: str,
+                  extern_id: str | None = None, meta: dict | None = None) -> None:
         self.db.execute(
-            "INSERT OR REPLACE INTO geladen (portal, konto, rechnungsnr, datei, sha256, geladen_am, lp2_ok)"
-            " VALUES (?,?,?,?,?,?,0)",
-            (portal, konto, rechnungsnr, str(datei), pruefsumme, datetime.now().isoformat(timespec="seconds")),
+            "INSERT OR REPLACE INTO geladen (portal, konto, rechnungsnr, datei, sha256, geladen_am, lp2_ok,"
+            " extern_id, meta) VALUES (?,?,?,?,?,?,0,?,?)",
+            (portal, konto, rechnungsnr, str(datei), pruefsumme, datetime.now().isoformat(timespec="seconds"),
+             None if extern_id is None else str(extern_id),
+             json.dumps(meta, ensure_ascii=False) if meta else None),
         )
         self.db.commit()
 
-    def lp2_offen(self) -> list[tuple[str, str, str, str, str]]:
-        return self.db.execute(
-            "SELECT portal, konto, rechnungsnr, datei, sha256 FROM geladen WHERE lp2_ok=0 ORDER BY geladen_am"
+    def lp2_offen(self) -> list[tuple[str, str, str, str, str, dict]]:
+        zeilen = self.db.execute(
+            "SELECT portal, konto, rechnungsnr, datei, sha256, extern_id, meta FROM geladen WHERE lp2_ok=0"
+            " ORDER BY geladen_am"
         ).fetchall()
+        ergebnis = []
+        for portal, konto, nr, datei, pruef, extern_id, meta in zeilen:
+            try:
+                m = json.loads(meta) if meta else {}
+            except ValueError:
+                m = {}
+            if extern_id:
+                m.setdefault("extern_id", extern_id)
+            ergebnis.append((portal, konto, nr, datei, pruef, m))
+        return ergebnis
 
     def schliessen(self) -> None:
         self.db.close()
@@ -91,7 +116,8 @@ class Ablage:
         self.status = status
 
     def uebernehmen(self, portal: str, konto: str, ordner: Path, rechnungsnr: str, temp_datei: Path,
-                    vorgeschlagen: str, datum: datetime | None = None) -> Path | None:
+                    vorgeschlagen: str, datum: datetime | None = None, extern_id: str | None = None,
+                    meta: dict | None = None) -> Path | None:
         """Verschiebt eine heruntergeladene Datei nach <ordner>/<jahr>/ (Ordner des Kontos).
         Gibt None zurück, wenn genau diese Datei (gleiche Prüfsumme) schon da ist."""
         pruef = sha256(temp_datei)
@@ -111,5 +137,5 @@ class Ablage:
             ziel = ziel_ordner / f"{name}-{n}{endung}"
             n += 1
         shutil.move(str(temp_datei), ziel)
-        self.status.eintragen(portal, konto, rechnungsnr, ziel, pruef)
+        self.status.eintragen(portal, konto, rechnungsnr, ziel, pruef, extern_id, meta)
         return ziel

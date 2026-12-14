@@ -47,6 +47,7 @@ NAMEN = {
     "dhl_freight": "DHL Freight",
     "fedex": "FedEx",
     "dachser": "DACHSER",
+    "b2brouter": "E-Rechnungen (B2Brouter)",
     "demo": "Test-Portal",
 }
 AKTIONEN = {"abrufen", "anmelden", "manuell", "aufzeichnen", "nachholen"}
@@ -183,7 +184,7 @@ class BillBotWeb:
             letzter = next((v for v in verlauf if v.get("aktion") == "abrufen"
                             and str(v.get("portal", "")).split(":")[0] in (key, "alle")), None)
             portale.append(dict(
-                key=key, name=NAMEN.get(key, key), aktiv=pk.get("aktiv", True),
+                key=key, name=NAMEN.get(key, key), aktiv=pk.get("aktiv", True), art=pk.get("art", "browser"),
                 quelle=pk.get("quelle", key.upper()), start_url=pk.get("start_url"),
                 start_url_vorgabe=pk.get("start_url_vorgabe"),
                 start_url_geaendert=bool(pk.get("start_url_vorgabe")) and pk.get("start_url") != pk.get("start_url_vorgabe"),
@@ -320,10 +321,13 @@ class BillBotWeb:
             if portal == "alle" and aktion != "abrufen":
                 raise ValueError("„Alle“ gibt es nur beim Abrufen")
             try:
-                if not billbot.ziele_waehlen(self.konfig, portal, nur_aktive=False):
+                ziele = billbot.ziele_waehlen(self.konfig, portal, nur_aktive=False)
+                if not ziele:
                     raise ValueError("Kein Konto gefunden")
             except billbot.KonfigFehler as e:
                 raise ValueError(str(e))
+            if aktion != "abrufen" and any(billbot.ist_api_portal(self.konfig["portale"][z.portal]) for z in ziele):
+                raise ValueError("Dieses Portal wird über die API abgerufen – dafür braucht es keinen Browser")
         befehl = [sys.executable, "-u", str(HIER / "billbot.py")]
         if self.demo:
             if aktion != "abrufen":

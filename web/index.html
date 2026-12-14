@@ -12,7 +12,7 @@
   --aktion:#1D5BD6; --aktion-dunkel:#1448AE; --aktion-hell:#E3ECFB;
   --ok:#2C7A4B; --ok-hell:#E2F1E8; --warn:#A86200; --warn-hell:#FBEFD9; --fehler:#B3261E; --fehler-hell:#FBE4E2;
   --band:#22303D; --band-text:#D5DEE6;
-  --spur-ups:#6E4B2A; --spur-dhl_express:#C8232C; --spur-dhl_paket:#E9AE00; --spur-dhl_freight:#8E7A2E; --spur-fedex:#4D148C; --spur-dachser:#1C4A8C; --spur-demo:#566472;
+  --spur-ups:#6E4B2A; --spur-dhl_express:#C8232C; --spur-dhl_paket:#E9AE00; --spur-dhl_freight:#8E7A2E; --spur-fedex:#4D148C; --spur-dachser:#1C4A8C; --spur-b2brouter:#0E7C6B; --spur-demo:#566472;
   --schrift:"Avenir Next","Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;
   --mono:ui-monospace,"SF Mono","Cascadia Mono",Consolas,monospace;
   --r-klein:4px; --r:8px;
@@ -358,13 +358,14 @@ const T = {
     m_zugang:"Zugangsdaten", m_zugang_h:"Benutzer und Passwort für dieses Portal", zugang_fehlt:"Zugangsdaten fehlen",
     z_titel:n=>`Zugangsdaten für ${n}`, z_ort:o=>`Wird verschlüsselt ${/verwaltung$/.test(o) ? "in der" : "im"} ${o} dieses Rechners gespeichert, nicht in einer Datei.`,
     z_kein_tresor:"Auf diesem Rechner gibt es keinen Passwortspeicher. Bitte die Zugangsdaten in die Datei .env eintragen.",
-    z_benutzer:"Benutzer oder E-Mail", z_passwort:"Passwort", z_hinterlegt:"Hinterlegt. Leer lassen, um es zu behalten.",
+    z_benutzer:"Benutzer oder E-Mail", z_passwort:"Passwort", z_api_schluessel:"API-Schlüssel", z_hinterlegt:"Hinterlegt. Leer lassen, um es zu behalten.",
     z_fehlt:"Noch nicht hinterlegt.", z_env:"Kommt aus der Datei .env und hat dort Vorrang.",
     z_speichern:"Speichern", z_abbrechen:"Abbrechen", z_entfernen:"Gespeicherte entfernen",
     z_gespeichert:n=>`Zugangsdaten für ${n} gespeichert`, z_entfernt:n=>`Zugangsdaten für ${n} entfernt`,
     konten_n:n=>n===1?"1 Konto":`${n} Konten`, neues_konto:"Konto hinzufügen", k_bearbeiten:"Bearbeiten",
     k_titel_neu:p=>`Neues Konto bei ${p}`, k_titel:(p,k)=>`${p}: ${k}`, k_name:"Name des Kontos", k_name_bsp:"z. B. Werk Süd oder Kundennr. 4711",
     k_ordner:"Ablageordner", k_ordner_h:"Leer lassen für den Standardordner. Netzlaufwerke gehen auch, z. B. \\\\server\\scan\\UPS.",
+    k_ordner_h_api:"Darunter legt BillBot je Kunde (B2Brouter-Account) einen Ordner an. Leer lassen für den Standardordner.",
     k_zugang:"Zugangsdaten", k_aktiv:"Beim Abrufen aller Konten mitnehmen", k_entfernen:"Konto entfernen",
     k_zugang_entfernen:"Zugangsdaten entfernen", k_gespeichert:k=>`Konto „${k}“ gespeichert`, k_entfernt:k=>`Konto „${k}“ entfernt`,
     k_entfernen_frage:k=>`Konto „${k}“ wirklich entfernen? Die Zugangsdaten werden gelöscht, abgelegte Rechnungen bleiben.`,
@@ -408,13 +409,14 @@ const T = {
     m_zugang:"Credentials", m_zugang_h:"User name and password for this portal", zugang_fehlt:"Credentials missing",
     z_titel:n=>`Credentials for ${n}`, z_ort:o=>`Stored encrypted in this computer's ${o === "macOS-Schlüsselbund" ? "macOS Keychain" : o === "Windows-Anmeldeinformationsverwaltung" ? "Windows Credential Manager" : "system password store"}, not in a file.`,
     z_kein_tresor:"This computer has no password store. Please put the credentials into the .env file.",
-    z_benutzer:"User name or email", z_passwort:"Password", z_hinterlegt:"Stored. Leave empty to keep it.",
+    z_benutzer:"User name or email", z_passwort:"Password", z_api_schluessel:"API key", z_hinterlegt:"Stored. Leave empty to keep it.",
     z_fehlt:"Not stored yet.", z_env:"Comes from the .env file, which takes precedence.",
     z_speichern:"Save", z_abbrechen:"Cancel", z_entfernen:"Remove stored",
     z_gespeichert:n=>`Credentials for ${n} saved`, z_entfernt:n=>`Credentials for ${n} removed`,
     konten_n:n=>n===1?"1 account":`${n} accounts`, neues_konto:"Add account", k_bearbeiten:"Edit",
     k_titel_neu:p=>`New ${p} account`, k_titel:(p,k)=>`${p}: ${k}`, k_name:"Account name", k_name_bsp:"e.g. Plant South or customer no. 4711",
     k_ordner:"Folder", k_ordner_h:"Leave empty for the default folder. Network shares work too, e.g. \\\\server\\scan\\UPS.",
+    k_ordner_h_api:"BillBot creates one subfolder per customer (B2Brouter account). Leave empty for the default folder.",
     k_zugang:"Credentials", k_aktiv:"Include when fetching all accounts", k_entfernen:"Remove account",
     k_zugang_entfernen:"Remove credentials", k_gespeichert:k=>`Account “${k}” saved`, k_entfernt:k=>`Account “${k}” removed`,
     k_entfernen_frage:k=>`Remove account “${k}”? Its credentials are deleted; filed invoices stay.`,
@@ -489,7 +491,7 @@ const PUNKTE = `<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="4" cy="1
 const ergebnisHtml = ll => ll ? `${t("zuletzt")} ${esc(zeit(ll.start))}, <span class="ergebnis-${ll.code===0?"ok":ll.code===3||ll.code===4||ll.code===-1?"warn":"fehler"}">${esc(t("e_"+ll.ergebnis))}</span>` : t("nie");
 
 function kontoHtml(p, k, lauf, sperre) {
-  const demo = zustand.status.demo, ziel = `${p.key}:${k.id}`;
+  const demo = zustand.status.demo, ziel = `${p.key}:${k.id}`, api = p.art === "b2brouter";
   const laeuft = lauf && (lauf.portal === ziel || lauf.portal === p.key || lauf.portal === "alle" || (k.virtuell && lauf.portal === p.key));
   const zustandText = !k.aktiv ? esc(t("k_aus"))
     : k.zugang_fehlt && !demo ? `<button type="button" class="link-knopf" data-konto="${esc(ziel)}">${esc(t("zugang_fehlt"))}</button>`
@@ -505,9 +507,9 @@ function kontoHtml(p, k, lauf, sperre) {
         <button class="knopf" type="button" aria-haspopup="true" aria-expanded="false" data-mehr="${esc(ziel)}" aria-label="${esc(t("mehr"))} ${esc(p.name)} ${esc(kontoName(k))}">${PUNKTE}</button>
         <div class="mehr-liste" hidden data-liste="${esc(ziel)}">
           <button type="button" data-konto="${esc(ziel)}"><span>${esc(t("m_bearbeiten"))}<small>${esc(t("m_bearbeiten_h"))}</small></span></button>
-          <hr>
-          <button type="button" data-aktion="abrufen" data-sichtbar="1" data-portal="${esc(ziel)}" ${gesperrt}><span>${esc(t("m_sichtbar"))}<small>${esc(t("m_sichtbar_h"))}</small></span></button>
-          ${demo ? "" : `
+          ${api ? "" : `<hr>
+          <button type="button" data-aktion="abrufen" data-sichtbar="1" data-portal="${esc(ziel)}" ${gesperrt}><span>${esc(t("m_sichtbar"))}<small>${esc(t("m_sichtbar_h"))}</small></span></button>`}
+          ${demo || api ? "" : `
           <button type="button" data-aktion="anmelden" data-portal="${esc(ziel)}" ${sperre?"disabled":""}><span>${esc(t("m_anmelden"))}<small>${esc(t("m_anmelden_h"))}</small></span></button>
           <button type="button" data-aktion="manuell" data-portal="${esc(ziel)}" ${sperre?"disabled":""}><span>${esc(t("m_manuell"))}<small>${esc(t("m_manuell_h"))}</small></span></button>
           <button type="button" data-aktion="aufzeichnen" data-portal="${esc(ziel)}" ${sperre?"disabled":""}><span>${esc(t("m_aufzeichnen"))}<small>${esc(t("m_aufzeichnen_h"))}</small></span></button>`}
@@ -694,13 +696,15 @@ async function zeigeKonto(portal, kontoId) {
   f.elements.name.value = k ? (k.virtuell ? kontoName(k) : k.name) : "";
   f.elements.ordner.value = k && p.konten.find(x => x.id === k.id)?.ordner_eigen ? k.ordner : "";
   f.elements.ordner.placeholder = k ? d.ordner : d.ordner_vorgabe;
+  f.querySelector('[data-t="k_ordner_h"]').textContent = p.art === "b2brouter" ? t("k_ordner_h_api") : t("k_ordner_h");
   f.elements.aktiv.checked = k ? k.aktiv : true;
   const felder = $("#konto-felder");
   $("#konto-ort").textContent = !d.felder.length ? t("k_keine_daten") : d.tresor ? t("z_ort", d.tresor) : t("z_kein_tresor");
   felder.innerHTML = !d.tresor ? "" : d.felder.map(x => {
     const pw = x.art === "passwort";
     const hinweis = x.quelle === "env" ? t("z_env") : x.quelle ? (pw ? t("z_hinterlegt") : "") : (k ? t("z_fehlt") : "");
-    return `<label>${esc(t(pw ? "z_passwort" : "z_benutzer"))}
+    const feldname = /KEY|TOKEN/.test(x.name) ? t("z_api_schluessel") : t(pw ? "z_passwort" : "z_benutzer");
+    return `<label>${esc(feldname)}
       <input name="z_${esc(x.name)}" data-variable="${esc(x.name)}" type="${pw ? "password" : "text"}" autocomplete="${pw ? "new-password" : "off"}"
         spellcheck="false" value="${pw ? "" : esc(x.quelle === "tresor" ? x.wert : "")}"
         placeholder="${pw && x.quelle ? "••••••••" : ""}" ${x.quelle === "env" ? "disabled" : ""}>
