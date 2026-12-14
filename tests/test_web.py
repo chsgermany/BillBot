@@ -107,3 +107,38 @@ def test_demo_lauf_ueber_die_oberflaeche(web):
     assert code == 200 and len(body) > 10
     s = json.loads(holen(basis + "/api/status")[1])
     assert s["verlauf"][0]["ergebnis"] == "ok" and s["portale"][0]["rechnungen"] == 5
+
+
+def test_alte_statusdatei_beim_start_der_oberflaeche(tmp_path, monkeypatch):
+    """Statusdatei aus der Fassung vor den Kundenkonten (ohne Spalte konto)."""
+    import sqlite3
+    demo = (HIER.parent / "demo.yaml").read_text(encoding="utf-8")
+    demo = demo.replace("demo/rechnungen", str(tmp_path / "rechnungen")).replace(
+        "demo/konten.yaml", str(tmp_path / "konten.yaml"))
+    konfig = tmp_path / "demo.yaml"
+    konfig.write_text(demo, encoding="utf-8")
+    (tmp_path / "lp2.sql").write_text((HIER.parent / "lp2.sql").read_text(encoding="utf-8"), encoding="utf-8")
+    (tmp_path / "rechnungen").mkdir()
+    datei = tmp_path / "rechnungen" / "demo" / "2026" / "INV1.pdf"
+    datei.parent.mkdir(parents=True)
+    datei.write_bytes(b"%PDF-1.4")
+    con = sqlite3.connect(tmp_path / "rechnungen" / "abruf_status.db")
+    con.execute("""CREATE TABLE geladen (portal TEXT NOT NULL, rechnungsnr TEXT NOT NULL, datei TEXT NOT NULL,
+                   sha256 TEXT NOT NULL, geladen_am TEXT NOT NULL, lp2_ok INTEGER NOT NULL DEFAULT 0,
+                   lp2_fehler TEXT, PRIMARY KEY (portal, rechnungsnr, datei))""")
+    con.execute("INSERT INTO geladen VALUES ('demo','INV1',?,'abc','2026-12-11T10:00:00',0,NULL)", (str(datei),))
+    con.commit()
+    con.close()
+    app = billbot_web.BillBotWeb(konfig, demo=True)
+    server = billbot_web.starte_server(app, 0)
+    basis = f"http://127.0.0.1:{server.server_port}"
+    try:
+        code, body, _ = holen(basis + "/api/status")
+        assert code == 200
+        assert json.loads(body)["portale"][0]["konten"][0]["rechnungen"] == 1
+        code, body, _ = holen(basis + "/api/rechnungen")
+        [r] = json.loads(body)
+        assert r["konto"] == "standard" and r["rechnungsnr"] == "INV1"
+        assert holen(basis + f"/api/datei/{r['id']}")[0] == 200
+    finally:
+        server.shutdown()

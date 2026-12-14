@@ -34,6 +34,7 @@ sys.path.insert(0, str(HIER))
 import billbot  # noqa: E402
 import konten  # noqa: E402
 import zugang  # noqa: E402
+from ablage import Status  # noqa: E402
 from billbot import KonfigFehler, lade_env_datei, lade_konfig  # noqa: E402
 
 NAMEN = {
@@ -82,6 +83,13 @@ class BillBotWeb:
         lade_env_datei(konfig_datei.resolve().parent / ".env")
         self.konfig = lade_konfig(konfig_datei)
         self.verlauf_datei = self.konfig["ablage_ordner"] / "laeufe.json"
+        self._statusdatei_umstellen()
+
+    def _statusdatei_umstellen(self) -> None:
+        """Bringt eine Statusdatei aus einer älteren Fassung auf den neuen Aufbau (Spalte konto)."""
+        pfad = self.konfig["ablage_ordner"] / "abruf_status.db"
+        if pfad.exists():
+            Status(pfad).schliessen()
 
     # ------------------------------------------------------------ Daten
     def verlauf(self) -> list[dict]:
@@ -100,6 +108,11 @@ class BillBotWeb:
         if not pfad.exists():
             return None
         con = sqlite3.connect(f"file:{pfad}?mode=ro", uri=True)
+        if "konto" not in {r[1] for r in con.execute("PRAGMA table_info(geladen)")}:
+            # Datei wurde nach dem Start durch eine alte ersetzt: umstellen und neu öffnen
+            con.close()
+            self._statusdatei_umstellen()
+            con = sqlite3.connect(f"file:{pfad}?mode=ro", uri=True)
         con.row_factory = sqlite3.Row
         return con
 

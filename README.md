@@ -181,11 +181,11 @@ python -m pytest tests
 python tests/mock_portal.py 8765        Test-Portal zum Ausprobieren im Browser
 ```
 
-32 Tests. 15 laufen mit echtem Browser gegen ein nachgebildetes Portal: Anmeldung mit
+33 Tests. 15 laufen mit echtem Browser gegen ein nachgebildetes Portal: Anmeldung mit
 Cookie-Banner, Aktionen-Menü (PDF) und direkter CSV-Link, zwei Seiten, kein
 Doppeltes, Sitzung wiederverwenden, Datumsfilter, Captcha hält an, falsches
 Passwort, fehlende oder leere Zugangsdaten, Portalname in Großbuchstaben, LP2 nicht erreichbar mit Nachholen, ohne LP2.
-6 prüfen die Web-Oberfläche: Demo-Abruf über die Schnittstelle, nur ein Vorgang
+7 prüfen die Web-Oberfläche: Statusdatei aus älterer Fassung, Demo-Abruf über die Schnittstelle, nur ein Vorgang
 gleichzeitig, Schutz gegen fremde Seiten und Hosts, ungültige Aufrufe, Dateizugriff.
 4 prüfen die Zugangsdaten: Vorrang von .env, kein Passwortspeicher vorhanden, Abruf nur
 mit gespeicherten Daten, Konten über die Oberfläche anlegen/ändern/entfernen ohne Rückgabe des Passworts.

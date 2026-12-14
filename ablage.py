@@ -75,6 +75,9 @@ class Status:
             "SELECT portal, konto, rechnungsnr, datei, sha256 FROM geladen WHERE lp2_ok=0 ORDER BY geladen_am"
         ).fetchall()
 
+    def schliessen(self) -> None:
+        self.db.close()
+
     def lp2_ergebnis(self, portal: str, rechnungsnr: str, datei: str, ok: bool, fehler: str | None = None):
         self.db.execute(
             "UPDATE geladen SET lp2_ok=?, lp2_fehler=? WHERE portal=? AND rechnungsnr=? AND datei=?",
