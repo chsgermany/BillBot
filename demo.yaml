@@ -14,6 +14,8 @@ lp2:
 portale:
   demo:
     quelle: DEMO
+    gesperrt_wenn:
+    - text=/not allowed/i
     start_url: http://127.0.0.1:8765/
     anmeldung:
       angemeldet_wenn: text=Abmelden

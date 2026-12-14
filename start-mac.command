@@ -45,6 +45,7 @@ billbot() {
         1) echo "-> Fehler bei mindestens einem Portal oder LP2 (siehe protokoll/)" ;;
         2) echo "-> Aufruf oder Konfiguration falsch" ;;
         3) echo "-> Anmeldung von Hand nötig: Menüpunkt 5" ;;
+        4) echo "-> Portal lehnt den automatischen Zugriff ab: Menüpunkt 4 (selbst herunterladen)" ;;
     esac
     return $code
 }

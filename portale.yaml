@@ -50,6 +50,8 @@ portale:
   ups:
     aktiv: true
     quelle: UPS
+    gesperrt_wenn:                   # Bot-Erkennung: Lauf hält an, wird nicht umgangen
+      - "text=/not allowed|Something went wrong/i"
     start_url: https://billing.ups.com/
     anmeldung:
       angemeldet_wenn: "text=/My Invoices|Meine Rechnungen/i"
@@ -184,6 +186,8 @@ portale:
     # FedEx Billing Online (FBO). Anmeldung über die fedex.com-Benutzer-ID.
     aktiv: true
     quelle: FEDEX
+    gesperrt_wenn:                   # Bot-Erkennung: Lauf hält an, wird nicht umgangen
+      - "text=/trouble establishing a connection/i"
     start_url: https://www.fedex.com/fedexbillingonline/
     anmeldung:
       angemeldet_wenn: "text=/Log Out|Abmelden|Sign out/i"

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BillBot</title>
+<title>BillBot Invoice Downloader</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='5' width='26' height='22' rx='3' fill='%231D5BD6'/%3E%3Cpath d='M9 12h14M9 17h10M9 22h6' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
 :root{
@@ -33,6 +33,7 @@ header{display:flex;align-items:center;gap:1.25rem;padding:1.1rem clamp(1rem,3vw
 .marke .logo{align-self:center;height:2rem;width:auto;margin-right:.35rem;padding-right:.95rem;border-right:1px solid var(--linie)}
 .marke h1{margin:0;font-size:1.75rem;font-weight:700;letter-spacing:-.02em}
 .marke h1 span{font-weight:400;color:var(--stahl)}
+.marke h1 em{font-style:normal;font-weight:500;margin-left:.15em}
 .marke p{margin:0;color:var(--stahl);font-size:.95rem}
 .sprache{display:flex;border:1px solid var(--linie);border-radius:var(--r-klein);overflow:hidden}
 .sprache button{border:0;background:none;padding:.3rem .6rem;cursor:pointer;color:var(--stahl)}
@@ -58,6 +59,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 25rem;gap:1.5rem;padding:1
 @media (max-width:640px){
   header{flex-wrap:wrap;gap:.75rem}
   .marke{flex-wrap:wrap;row-gap:0}
+  .marke .logo{border-right:0;padding-right:0;flex-basis:100%;max-width:75px}
   #alle-abrufen{order:3;width:100%;justify-content:center}
   .nur-breit{display:none}
 }
@@ -73,7 +75,7 @@ h2{font-size:1.15rem;margin:0;font-weight:700;letter-spacing:-.005em}
 .spur{display:grid;grid-template-columns:13rem minmax(0,1fr) auto;align-items:stretch;background:var(--flaeche);
   border-radius:var(--r-klein);border-left:.55rem solid var(--spurfarbe,var(--stahl));min-height:5.4rem}
 .spur.aus{opacity:.62}
-.spur-kopf{padding:.75rem .9rem;display:flex;flex-direction:column;justify-content:center;gap:.15rem}
+.spur-kopf{padding:.75rem .9rem;display:flex;flex-direction:column;justify-content:center;gap:.15rem;min-width:0}
 .spur-kopf h3{margin:0;font-size:1.15rem;font-weight:700}
 .spur-kopf .zuletzt{font-size:.88rem;color:var(--stahl)}
 .zuletzt .ergebnis-ok{color:var(--ok)} .zuletzt .ergebnis-fehler{color:var(--fehler)} .zuletzt .ergebnis-warn{color:var(--warn)}
@@ -116,6 +118,15 @@ h2{font-size:1.15rem;margin:0;font-weight:700;letter-spacing:-.005em}
   .spur-aktion{justify-content:space-between}
 }
 
+/* Portaladresse */
+.adresse{display:flex;align-items:center;gap:.2rem;min-width:0;font-size:.86rem;margin:.05rem 0 .15rem}
+.adresse a{color:var(--aktion);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.adresse a:hover{text-decoration:underline}
+.adresse .geaendert{color:var(--warn);font-size:.8rem;white-space:nowrap}
+.stift{border:0;background:none;padding:.15rem .25rem;border-radius:3px;color:var(--stahl);cursor:pointer;line-height:0;flex:none}
+.stift:hover{background:var(--aktion-hell);color:var(--aktion)}
+.stift svg{width:.95rem;height:.95rem}
+
 /* Konten innerhalb einer Spur */
 .spur{grid-template-rows:auto auto}
 .spur>.kontenliste{grid-column:1/-1}
@@ -134,7 +145,9 @@ h2{font-size:1.15rem;margin:0;font-weight:700;letter-spacing:-.005em}
 .konto-aktion .knopf{padding:.3rem .65rem;font-size:.9rem}
 .neues-konto{font-size:.92rem}
 @media (max-width:760px){
-  .konto{grid-template-columns:1fr auto;padding-left:.9rem}
+  .konto{grid-template-columns:minmax(0,1fr) auto;padding-left:.9rem}
+  .spur-aktion{flex-wrap:wrap;gap:.5rem 1rem}
+  .konto-zahl{text-align:left}
   .konto-info{grid-column:1/-1;order:3}
 }
 
@@ -182,7 +195,7 @@ aside{display:flex;flex-direction:column;gap:1.5rem}
 .verlauf li span{color:var(--stahl);font-size:.85rem}
 .verlauf .ergebnis{font-weight:600;text-align:right}
 .ergebnis.ok{color:var(--ok)} .ergebnis.fehler,.ergebnis.konfiguration{color:var(--fehler)}
-.ergebnis.anmeldung,.ergebnis.abgebrochen{color:var(--warn)}
+.ergebnis.anmeldung,.ergebnis.abgebrochen,.ergebnis.gesperrt{color:var(--warn)}
 
 /* Zugangsdaten */
 .link-knopf{border:0;background:none;padding:0;color:var(--warn);font-weight:600;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
@@ -203,7 +216,7 @@ dialog input:not([type=checkbox]){width:100%;min-width:0}
 dialog input{padding:.55rem .7rem;border:1px solid var(--linie);border-radius:var(--r-klein);font-weight:400}
 dialog .feldhinweis{font-weight:400;font-size:.85rem;color:var(--stahl)}
 dialog .feldhinweis.ok{color:var(--ok)}
-dialog .reihe{display:flex;gap:.6rem;align-items:center;margin-top:.3rem}
+dialog .reihe{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.6rem;align-items:center;margin-top:.3rem}
 dialog .reihe .knopf.leise{margin-right:auto;color:var(--fehler)}
 dialog .warnung{background:var(--warn-hell);color:#6B3F00;padding:.6rem .75rem;border-radius:var(--r-klein);font-size:.92rem;margin:0}
 
@@ -217,7 +230,7 @@ dialog .warnung{background:var(--warn-hell);color:#6B3F00;padding:.6rem .75rem;b
 <header>
   <div class="marke">
     <img class="logo" src="/solvares.png" alt="Solvares" width="75" height="32">
-    <h1>Bill<span>Bot</span></h1>
+    <h1>Bill<span>Bot</span> <em>Invoice Downloader</em></h1>
     <p data-t="untertitel">Rechnungen von DHL, UPS und FedEx</p>
   </div>
   <button class="knopf haupt" id="alle-abrufen" type="button">
@@ -297,6 +310,19 @@ dialog .warnung{background:var(--warn-hell);color:#6B3F00;padding:.6rem .75rem;b
     </div>
   </form>
 </dialog>
+<dialog id="adresse-dialog" aria-labelledby="adresse-titel">
+  <form method="dialog" id="adresse-form">
+    <h2 id="adresse-titel"></h2>
+    <label><span data-t="a_label">Adresse des Portals</span>
+      <input name="url" type="url" required autocomplete="off" spellcheck="false" placeholder="https://">
+      <span class="feldhinweis" id="adresse-vorgabe"></span></label>
+    <div class="reihe">
+      <button type="button" class="knopf leise" id="adresse-zuruecksetzen" data-t="a_zuruecksetzen">Zurücksetzen</button>
+      <button type="button" class="knopf" id="adresse-abbrechen" data-t="z_abbrechen">Abbrechen</button>
+      <button type="submit" class="knopf haupt" data-t="z_speichern">Speichern</button>
+    </div>
+  </form>
+</dialog>
 <div class="meldung" id="meldung" role="status" hidden></div>
 
 <script>
@@ -325,7 +351,7 @@ const T = {
     datei_fehlt:"Datei nicht mehr in der Ablage", lp2_ok:"übergeben", lp2_offen:"offen", lp2_aus:"aus",
     a_abrufen:"Abruf", a_anmelden:"Anmeldung", a_manuell:"Manueller Download", a_aufzeichnen:"Aufzeichnung", a_nachholen:"Übergabe an LP2",
     alle:"alle Portale", laeuft:"läuft",
-    e_ok:"fertig", e_fehler:"Fehler", e_konfiguration:"Konfiguration prüfen", e_anmeldung:"Anmeldung nötig", e_abgebrochen:"angehalten",
+    e_ok:"fertig", e_fehler:"Fehler", e_konfiguration:"Konfiguration prüfen", e_anmeldung:"Anmeldung nötig", e_gesperrt:"vom Portal abgelehnt", e_abgebrochen:"angehalten",
     gestartet:t=>`${t} gestartet`, fertig:(t,e)=>`${t}: ${e}`,
     hinweis_fenster:"Ein Browserfenster öffnet sich. Schließe es, wenn du fertig bist.",
     vor_s:s=>s<60?`${Math.round(s)} s`:`${Math.floor(s/60)} min ${Math.round(s%60)} s`,
@@ -345,7 +371,11 @@ const T = {
     k_entfernen_frage:k=>`Konto „${k}“ wirklich entfernen? Die Zugangsdaten werden gelöscht, abgelegte Rechnungen bleiben.`,
     k_standard:"Standard", k_aus:"nicht beim Abrufen aller Konten", k_keine_daten:"Dieses Portal braucht keine Zugangsdaten.",
     m_bearbeiten:"Konto bearbeiten", m_bearbeiten_h:"Name, Zugangsdaten, Ablageordner",
-    abrufen_alle_konten:"Alle Konten abrufen", alle_konten:"alle Konten"
+    abrufen_alle_konten:"Alle Konten abrufen", alle_konten:"alle Konten",
+    a_label:"Adresse des Portals", a_titel:p=>`Adresse von ${p}`, a_aendern:p=>`Adresse von ${p} ändern`,
+    a_vorgabe:u=>`Vorgabe: ${u}. Die eigene Adresse steht in portale.lokal.yaml und bleibt bei Updates erhalten.`,
+    a_zuruecksetzen:"Zurücksetzen", a_geaendert:"geändert", a_oeffnen:p=>`${p} im Browser öffnen`,
+    a_gespeichert:p=>`Adresse von ${p} gespeichert`, a_zurueck:p=>`Adresse von ${p} auf Vorgabe zurückgesetzt`
   },
   en: {
     untertitel:"Invoices from DHL, UPS and FedEx", alle_abrufen:"Fetch all portals", portale:"Portals",
@@ -370,7 +400,7 @@ const T = {
     datei_fehlt:"File no longer in the archive", lp2_ok:"sent", lp2_offen:"pending", lp2_aus:"off",
     a_abrufen:"Fetch", a_anmelden:"Sign-in", a_manuell:"Manual download", a_aufzeichnen:"Recording", a_nachholen:"Send to LP2",
     alle:"all portals", laeuft:"running",
-    e_ok:"done", e_fehler:"error", e_konfiguration:"check configuration", e_anmeldung:"sign-in needed", e_abgebrochen:"stopped",
+    e_ok:"done", e_fehler:"error", e_konfiguration:"check configuration", e_anmeldung:"sign-in needed", e_gesperrt:"refused by portal", e_abgebrochen:"stopped",
     gestartet:t=>`${t} started`, fertig:(t,e)=>`${t}: ${e}`,
     hinweis_fenster:"A browser window opens. Close it when you are done.",
     vor_s:s=>s<60?`${Math.round(s)} s`:`${Math.floor(s/60)} min ${Math.round(s%60)} s`,
@@ -390,7 +420,11 @@ const T = {
     k_entfernen_frage:k=>`Remove account “${k}”? Its credentials are deleted; filed invoices stay.`,
     k_standard:"Default", k_aus:"not included in fetch all", k_keine_daten:"This portal needs no credentials.",
     m_bearbeiten:"Edit account", m_bearbeiten_h:"Name, credentials, folder",
-    abrufen_alle_konten:"Fetch all accounts", alle_konten:"all accounts"
+    abrufen_alle_konten:"Fetch all accounts", alle_konten:"all accounts",
+    a_label:"Portal address", a_titel:p=>`${p} address`, a_aendern:p=>`Change ${p} address`,
+    a_vorgabe:u=>`Default: ${u}. Your own address is kept in portale.lokal.yaml and survives updates.`,
+    a_zuruecksetzen:"Reset", a_geaendert:"changed", a_oeffnen:p=>`Open ${p} in the browser`,
+    a_gespeichert:p=>`${p} address saved`, a_zurueck:p=>`${p} address reset to default`
   }
 };
 let sprache = "de";
@@ -451,7 +485,7 @@ const aktionName = (a, p, portale) => {
 };
 
 const PUNKTE = `<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="4" cy="10" r="1.7" fill="currentColor"/><circle cx="10" cy="10" r="1.7" fill="currentColor"/><circle cx="16" cy="10" r="1.7" fill="currentColor"/></svg>`;
-const ergebnisHtml = ll => ll ? `${t("zuletzt")} ${esc(zeit(ll.start))}, <span class="ergebnis-${ll.code===0?"ok":ll.code===3||ll.code===-1?"warn":"fehler"}">${esc(t("e_"+ll.ergebnis))}</span>` : t("nie");
+const ergebnisHtml = ll => ll ? `${t("zuletzt")} ${esc(zeit(ll.start))}, <span class="ergebnis-${ll.code===0?"ok":ll.code===3||ll.code===4||ll.code===-1?"warn":"fehler"}">${esc(t("e_"+ll.ergebnis))}</span>` : t("nie");
 
 function kontoHtml(p, k, lauf, sperre) {
   const demo = zustand.status.demo, ziel = `${p.key}:${k.id}`;
@@ -482,11 +516,22 @@ function kontoHtml(p, k, lauf, sperre) {
   </li>`;
 }
 
+const STIFT = `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13.6 3.4a2 2 0 0 1 2.8 2.8L7 15.6l-3.6.8.8-3.6z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>`;
+function adresseHtml(p) {
+  if (!p.start_url) return "";
+  let host = p.start_url;
+  try { const u = new URL(p.start_url); host = u.host + (u.pathname.length > 1 ? u.pathname.replace(/\/$/, "") : ""); } catch(e) {}
+  const demo = zustand.status.demo;
+  return `<div class="adresse"><a href="${esc(p.start_url)}" target="_blank" rel="noopener noreferrer" title="${esc(t("a_oeffnen", p.name))}">${esc(host)}</a>
+    ${p.start_url_geaendert ? `<span class="geaendert">(${esc(t("a_geaendert"))})</span>` : ""}
+    ${demo ? "" : `<button type="button" class="stift" data-adresse="${esc(p.key)}" aria-label="${esc(t("a_aendern", p.name))}" title="${esc(t("a_aendern", p.name))}">${STIFT}</button>`}</div>`;
+}
+
 function spurHtml(p, lauf, sperre) {
   const laeuftHier = lauf && (lauf.portal === "alle" || String(lauf.portal).split(":")[0] === p.key);
   const kopfText = !p.aktiv ? t("abgeschaltet") : `${esc(t("konten_n", p.konten.length))}<br>${ergebnisHtml(p.letzter_lauf)}`;
   return `<article class="spur${p.aktiv?"":" aus"}${laeuftHier?" laeuft":""}" style="--spurfarbe:var(--spur-${esc(p.key)},var(--stahl))" data-portal="${esc(p.key)}">
-    <div class="spur-kopf"><h3>${esc(p.name)}</h3><div class="zuletzt">${kopfText}</div></div>
+    <div class="spur-kopf"><h3>${esc(p.name)}</h3>${adresseHtml(p)}<div class="zuletzt">${kopfText}</div></div>
     <div class="laufband" data-band="${esc(p.key)}"><span class="leer">${esc(t("band_leer"))}</span></div>
     <div class="spur-aktion">
       <div class="zahl"><b>${p.rechnungen}</b><span>${esc(t("rechnungen_n", p.rechnungen))}</span></div>
@@ -514,7 +559,7 @@ function zeichneStatus(s) {
   if (signatur !== zustand.bandSignatur) {
     zustand.bandSignatur = signatur;
     const offen = zustand.offenesMenue, fokus = document.activeElement?.closest?.("#band") ? document.activeElement : null;
-    const fokusSel = fokus ? (fokus.dataset.mehr ? `[data-mehr="${CSS.escape(fokus.dataset.mehr)}"]` : fokus.dataset.aktion ? `[data-aktion="${fokus.dataset.aktion}"][data-portal="${CSS.escape(fokus.dataset.portal)}"]${fokus.dataset.sichtbar?'[data-sichtbar="1"]':':not([data-sichtbar])'}` : fokus.dataset.neuesKonto ? `[data-neues-konto="${CSS.escape(fokus.dataset.neuesKonto)}"]` : null) : null;
+    const fokusSel = fokus ? (fokus.dataset.mehr ? `[data-mehr="${CSS.escape(fokus.dataset.mehr)}"]` : fokus.dataset.aktion ? `[data-aktion="${fokus.dataset.aktion}"][data-portal="${CSS.escape(fokus.dataset.portal)}"]${fokus.dataset.sichtbar?'[data-sichtbar="1"]':':not([data-sichtbar])'}` : fokus.dataset.neuesKonto ? `[data-neues-konto="${CSS.escape(fokus.dataset.neuesKonto)}"]` : fokus.dataset.adresse ? `[data-adresse="${CSS.escape(fokus.dataset.adresse)}"]` : null) : null;
     $("#band").innerHTML = s.portale.map(p => spurHtml(p, lauf, !!lauf)).join("");
     if (offen) oeffneMenue(offen, false);
     if (fokusSel) document.querySelector(fokusSel)?.focus();
@@ -596,6 +641,8 @@ document.addEventListener("click", e => {
   if (mehr) { const offen = zustand.offenesMenue === mehr.dataset.mehr; schliesseMenue(); if (!offen) oeffneMenue(mehr.dataset.mehr); return; }
   const kk = e.target.closest("[data-konto]");
   if (kk) { schliesseMenue(); const [pk, kid] = kk.dataset.konto.split(":"); zeigeKonto(pk, kid); return; }
+  const ak = e.target.closest("[data-adresse]");
+  if (ak) { schliesseMenue(); zeigeAdresse(ak.dataset.adresse); return; }
   const nk = e.target.closest("[data-neues-konto]");
   if (nk) { schliesseMenue(); zeigeKonto(nk.dataset.neuesKonto, null); return; }
   const knopf = e.target.closest("[data-aktion]");
@@ -606,6 +653,30 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && zustand.of
 $("#alle-abrufen").addEventListener("click", () => starte("abrufen", zustand.status?.demo ? zustand.status.portale[0].key : "alle", false));
 $("#lp2-nachholen").addEventListener("click", () => starte("nachholen", null, false));
 $("#stopp").addEventListener("click", async () => { try { await api("/api/stop", {}); } catch(e) { meldung(e.message, true); } });
+
+/* Portaladresse ändern */
+let adressePortal = null;
+function zeigeAdresse(key) {
+  const p = zustand.status.portale.find(x => x.key === key); if (!p) return;
+  adressePortal = key;
+  const dlg = $("#adresse-dialog"), f = $("#adresse-form");
+  dlg.style.setProperty("--spurfarbe", `var(--spur-${key},var(--stahl))`);
+  $("#adresse-titel").textContent = t("a_titel", p.name);
+  f.elements.url.value = p.start_url || "";
+  $("#adresse-vorgabe").textContent = p.start_url_vorgabe ? t("a_vorgabe", p.start_url_vorgabe) : "";
+  $("#adresse-zuruecksetzen").hidden = !p.start_url_geaendert;
+  dlg.showModal(); f.elements.url.select();
+}
+async function speichereAdresse(url) {
+  const p = zustand.status.portale.find(x => x.key === adressePortal);
+  try {
+    await api("/api/portal", {portal: adressePortal, start_url: url});
+    $("#adresse-dialog").close(); meldung(url ? t("a_gespeichert", p.name) : t("a_zurueck", p.name)); aktualisiere(false);
+  } catch(err) { meldung(err.message, true); }
+}
+$("#adresse-form").addEventListener("submit", e => { e.preventDefault(); speichereAdresse(e.target.elements.url.value.trim()); });
+$("#adresse-zuruecksetzen").addEventListener("click", () => speichereAdresse(""));
+$("#adresse-abbrechen").addEventListener("click", () => $("#adresse-dialog").close());
 
 /* Konto anlegen und bearbeiten */
 let dialogKonto = null;   // {portal, konto, virtuell, name}

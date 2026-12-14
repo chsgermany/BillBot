@@ -2,7 +2,8 @@
 
 Ablauf wie bei UPS/DHL: Anmeldeseite -> Dashboard -> Rechnungsliste mit
 Aktionen-Menü (PDF) und direktem CSV-Link, mehrere Seiten.
-Modi: normal, captcha (nach dem Login erscheint ein Captcha).
+Modi: normal, captcha (nach dem Login erscheint ein Captcha),
+gesperrt (Anmeldeseite weist automatische Zugriffe ab, wie UPS/FedEx).
 
 Start zum Ausprobieren: python tests/mock_portal.py 8765
 """
@@ -72,6 +73,10 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         if u.path == "/":
             return self._weiter("/dashboard" if self._angemeldet() else "/login")
+        if u.path == "/login" and Zustand.modus == "gesperrt":
+            # wie UPS/FedEx, wenn die Bot-Erkennung anschlägt
+            return self._html("Fehler", "<p>Something went wrong, or you are trying to perform an action "
+                                        "that is not allowed.</p>", 403)
         if u.path == "/login":
             return self._html("Anmeldung", """
               <div id=cookie><button id=onetrust-reject-all-handler onclick="this.parentNode.remove()">Alle ablehnen</button></div>

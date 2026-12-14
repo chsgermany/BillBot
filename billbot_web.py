@@ -33,6 +33,7 @@ sys.path.insert(0, str(HIER))
 
 import billbot  # noqa: E402
 import konten  # noqa: E402
+import lokal  # noqa: E402
 import zugang  # noqa: E402
 from ablage import Status  # noqa: E402
 from billbot import KonfigFehler, lade_env_datei, lade_konfig  # noqa: E402
@@ -46,7 +47,7 @@ NAMEN = {
     "demo": "Test-Portal",
 }
 AKTIONEN = {"abrufen", "anmelden", "manuell", "aufzeichnen", "nachholen"}
-CODES = {0: "ok", 1: "fehler", 2: "konfiguration", 3: "anmeldung", -1: "abgebrochen"}
+CODES = {0: "ok", 1: "fehler", 2: "konfiguration", 3: "anmeldung", 4: "gesperrt", -1: "abgebrochen"}
 
 
 class Lauf:
@@ -153,6 +154,8 @@ class BillBotWeb:
             portale.append(dict(
                 key=key, name=NAMEN.get(key, key), aktiv=pk.get("aktiv", True),
                 quelle=pk.get("quelle", key.upper()), start_url=pk.get("start_url"),
+                start_url_vorgabe=pk.get("start_url_vorgabe"),
+                start_url_geaendert=bool(pk.get("start_url_vorgabe")) and pk.get("start_url") != pk.get("start_url_vorgabe"),
                 konten=kontenliste, letzter_lauf=letzter,
                 rechnungen=sum(k["rechnungen"] for k in kontenliste),
                 dateien=sum(k["dateien"] for k in kontenliste),
@@ -215,6 +218,15 @@ class BillBotWeb:
         if not p.is_file() or not any(o in p.parents for o in erlaubt):
             return None
         return p
+
+    # ------------------------------------------------------------ Portaladresse
+    def portal_url_setzen(self, portal: str, url: str | None) -> dict:
+        if self.demo:
+            raise ValueError("In der Demo lässt sich die Adresse nicht ändern")
+        neu = lokal.setze_start_url(self.konfig, portal, url)
+        pk = self.konfig["portale"][portal]
+        return dict(portal=portal, start_url=neu, start_url_vorgabe=pk.get("start_url_vorgabe"),
+                    start_url_geaendert=neu != pk.get("start_url_vorgabe"))
 
     # ------------------------------------------------------------ Konten
     def _portal(self, portal: str) -> dict:
@@ -435,6 +447,11 @@ def handler_fuer(app: BillBotWeb):
                     self._json({"fehler": str(e)}, 400)
                 except RuntimeError as e:
                     self._json({"fehler": str(e)}, 409)
+            elif u.path == "/api/portal":
+                try:
+                    self._json(app.portal_url_setzen(daten.get("portal", ""), daten.get("start_url")))
+                except ValueError as e:
+                    self._json({"fehler": str(e)}, 400)
             elif u.path in ("/api/konto", "/api/konto/entfernen"):
                 try:
                     if u.path.endswith("entfernen"):

@@ -132,3 +132,18 @@ def test_alte_statusdatei_wird_umgestellt(tmp_path):
     con.close()
     s = Status(db)
     assert s.hat_rechnung("ups", "standard", "1") and not s.hat_rechnung("ups", "werk2", "1")
+
+
+def test_portal_weist_automatischen_zugriff_ab(umgebung, monkeypatch, caplog):
+    datei, konfig, tmp = umgebung
+    monkeypatch.setenv("TEST_STANDARD_BENUTZER", mock_portal.BENUTZER)
+    monkeypatch.setenv("TEST_STANDARD_PASSWORT", mock_portal.PASSWORT)
+    mock_portal.Zustand.modus = "gesperrt"
+    try:
+        assert billbot.main(["--konfig", str(datei), "--abrufen", "test"]) == 4
+    finally:
+        mock_portal.Zustand.modus = "normal"
+    meldung = (tmp / "protokoll").glob("abruf_*.log").__next__().read_text(encoding="utf-8")
+    assert "automatischen Zugriff abgelehnt" in meldung and "not allowed" in meldung
+    assert "Selbst herunterladen" in meldung
+    assert list((tmp / "protokoll").glob("fehler_test_*.png"))

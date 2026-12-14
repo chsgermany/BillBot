@@ -90,6 +90,7 @@ if "%RC%"=="0" echo -^> fertig
 if "%RC%"=="1" echo -^> Fehler bei mindestens einem Portal oder LP2 (siehe protokoll\)
 if "%RC%"=="2" echo -^> Aufruf oder Konfiguration falsch
 if "%RC%"=="3" echo -^> Anmeldung von Hand noetig: Menuepunkt 5
+if "%RC%"=="4" echo -^> Portal lehnt den automatischen Zugriff ab: Menuepunkt 4 (selbst herunterladen)
 exit /b %RC%
 
 :einrichten

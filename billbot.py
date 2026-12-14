@@ -16,7 +16,8 @@ Aufrufe:
   python billbot.py --nachholen               offene LP2-Einträge nachtragen
 
 Rückgabecodes: 0 = ok, 1 = Fehler bei mindestens einem Portal,
-               2 = Aufruf/Konfiguration falsch, 3 = Anmeldung von Hand nötig
+               2 = Aufruf/Konfiguration falsch, 3 = Anmeldung von Hand nötig,
+               4 = Portal lehnt den automatischen Zugriff ab
 """
 from __future__ import annotations
 
@@ -37,6 +38,7 @@ from playwright.sync_api import Error as PwError
 from playwright.sync_api import Page, TimeoutError as PwTimeout, sync_playwright
 
 import konten
+import lokal
 import zugang
 from ablage import Ablage, Status
 from lp2 import Lp2
@@ -50,6 +52,37 @@ class KonfigFehler(Exception):
 
 class AnmeldungNoetig(Exception):
     pass
+
+
+class PortalGesperrt(AnmeldungNoetig):
+    """Das Portal lehnt den automatischen Zugriff ab (Bot-Erkennung). Wird nie umgangen."""
+
+
+# Seiten, mit denen Portale automatische Zugriffe abweisen; je Portal ergänzbar (gesperrt_wenn)
+GESPERRT_VORGABE = ["text=/Access Denied/i"]
+
+
+def gesperrt_selektoren(pk: dict) -> list[str]:
+    return list(pk.get("gesperrt_wenn") or []) + GESPERRT_VORGABE
+
+
+def gesperrt_text(page: Page, pk: dict) -> str | None:
+    for sel in gesperrt_selektoren(pk):
+        try:
+            loc = page.locator(sel).first
+            if loc.is_visible():
+                return " ".join(loc.inner_text(timeout=2000).split())[:160]
+        except PwError:
+            continue
+    return None
+
+
+def gesperrt_fehler(kennung: str, text: str | None) -> PortalGesperrt:
+    return PortalGesperrt(
+        f"{kennung}: Das Portal hat den automatischen Zugriff abgelehnt"
+        f"{f' („{text}“)' if text else ''}. Das ist die Bot-Erkennung des Dienstleisters, nicht dein Konto. "
+        f"Rechnungen dort mit „Selbst herunterladen“ holen (BillBot legt sie ab) oder den "
+        f"Rechnungsversand des Dienstleisters per E-Mail/EDI nutzen.")
 
 
 # --------------------------------------------------------------------------- Konfiguration
@@ -68,6 +101,12 @@ def lade_konfig(datei: Path) -> dict:
     lp2["sql_datei"] = (basis / lp2.get("sql_datei", "lp2.sql")).resolve()
     if not k.get("portale"):
         raise KonfigFehler("Abschnitt 'portale' fehlt")
+    # Eigene Einstellungen aus der Oberfläche (z. B. geänderte Portaladresse)
+    k["lokal_datei"] = (basis / os.path.expandvars(k.get("lokal_datei", "portale.lokal.yaml"))).resolve()
+    try:
+        lokal.anwenden(k, k["lokal_datei"])
+    except yaml.YAMLError as e:
+        raise KonfigFehler(f"{k['lokal_datei'].name} ist fehlerhaft: {e}")
     return k
 
 
@@ -194,12 +233,15 @@ def fuehre_schritte(page: Page, schritte: list | None, zeile=None):
             raise KonfigFehler(f"Unbekannter Schritt '{befehl}'")
 
 
-def warte_auf_zustand(page: Page, angemeldet: str, mensch: list[str], sekunden: float) -> str:
-    """Gibt 'angemeldet', 'mensch' (Captcha/MFA sichtbar) oder 'zeit' zurück."""
+def warte_auf_zustand(page: Page, angemeldet: str, mensch: list[str], sekunden: float,
+                      gesperrt: list[str] | None = None) -> str:
+    """Gibt 'angemeldet', 'mensch' (Captcha/MFA sichtbar), 'gesperrt' oder 'zeit' zurück."""
     ende = time.monotonic() + sekunden
     while time.monotonic() < ende:
         if sichtbar_jetzt(page, angemeldet):
             return "angemeldet"
+        if gesperrt and any(sichtbar_jetzt(page, s) for s in gesperrt):
+            return "gesperrt"
         if any(sichtbar_jetzt(page, s) for s in mensch):
             return "mensch"
         page.wait_for_timeout(500)
@@ -214,16 +256,28 @@ def anmelden(page: Page, pk: dict, portal: str, sichtbar: bool):
     mensch = a.get("mensch_noetig_wenn") or []
     warte_s = float(a.get("warte_s", 15))
 
-    zustand = warte_auf_zustand(page, angemeldet, [], warte_s)
+    gesperrt = gesperrt_selektoren(pk)
+    zustand = warte_auf_zustand(page, angemeldet, [], warte_s, gesperrt)
     if zustand == "angemeldet":
         log.info("%s: Sitzung noch gültig", portal)
         return
+    if zustand == "gesperrt":
+        raise gesperrt_fehler(portal, gesperrt_text(page, pk))
     if a.get("schritte"):
         log.info("%s: melde an", portal)
-        fuehre_schritte(page, a["schritte"])
-        zustand = warte_auf_zustand(page, angemeldet, mensch, float(a.get("nach_anmeldung_s", 30)))
+        try:
+            fuehre_schritte(page, a["schritte"])
+        except PwTimeout:
+            # Anmeldefeld kam nicht – oft, weil das Portal den Zugriff schon abgewiesen hat
+            text = gesperrt_text(page, pk)
+            if text:
+                raise gesperrt_fehler(portal, text)
+            raise
+        zustand = warte_auf_zustand(page, angemeldet, mensch, float(a.get("nach_anmeldung_s", 30)), gesperrt)
         if zustand == "angemeldet":
             return
+        if zustand == "gesperrt":
+            raise gesperrt_fehler(portal, gesperrt_text(page, pk))
     # Captcha, Zwei-Faktor oder unbekannte Seite: nie automatisch umgehen,
     # sondern einen Menschen fragen.
     if sichtbar:
@@ -362,8 +416,14 @@ def abrufen(pw, konfig: dict, z: Ziel, ablage: Ablage, sichtbar: bool, seit) -> 
         anmelden(page, pk, z.kennung, sichtbar)
         fuehre_schritte(page, pk.get("zur_liste"))
         return lade_liste(page, pk, z, ablage, seit)
-    except Exception:
+    except PortalGesperrt:
         bildschirmfoto(page, konfig, z.kennung)
+        raise
+    except Exception as e:
+        bildschirmfoto(page, konfig, z.kennung)
+        text = gesperrt_text(page, pk)
+        if text:
+            raise gesperrt_fehler(z.kennung, text) from e
         raise
     finally:
         _AKTUELL = None
@@ -648,6 +708,10 @@ def main(argv=None) -> int:
                     try:
                         n = abrufen(pw, konfig, z, ablage, a.sichtbar, seit)
                         log.info("%s: fertig, %d neue Datei(en)", z.kennung, n)
+                    except PortalGesperrt as e:
+                        log.error(str(e))
+                        if code in (0, 3):
+                            code = 4
                     except AnmeldungNoetig as e:
                         log.error(str(e))
                         if code == 0:

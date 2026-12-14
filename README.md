@@ -1,4 +1,6 @@
-# BillBot – Rechnungsabruf DHL / UPS / FedEx
+# BillBot Invoice Downloader
+
+Rechnungsabruf DHL / UPS / FedEx.
 
 Holt Rechnungen per Browser-Automatisierung (Playwright) aus den Kundenportalen,
 legt sie im Ablageordner ab und trägt sie in die LP2-Tabelle `DATEN_SCAN` ein.
@@ -30,6 +32,14 @@ der Server; Schließen beendet BillBot.
 
 Ein Vorgang zur Zeit; die Oberfläche startet dafür `billbot.py` im Hintergrund. Die
 letzten Vorgänge stehen in `rechnungen/laeufe.json`.
+
+## Adresse der Portale
+
+Unter jedem Portalnamen steht dessen Adresse (anklickbar, öffnet das Portal im Browser).
+Ändert ein Dienstleister die Adresse, über den Stift daneben eine neue eintragen. Sie
+steht dann in `portale.lokal.yaml` (nicht im Repository) und geht der Vorgabe aus
+`portale.yaml` vor; ein Update von `portale.yaml` überschreibt sie also nicht.
+„Zurücksetzen“ kehrt zur Vorgabe zurück. Geänderte Adressen sind mit „(geändert)“ markiert.
 
 ## Kundenkonten und Ablageordner
 
@@ -145,7 +155,7 @@ python billbot.py --abrufen alle --ohne-lp2      nur Dateien
 
 
 **Rückgabecodes:** 0 ok · 1 Fehler bei einem Portal oder LP2 · 2 Konfiguration/Aufruf falsch ·
-3 Anmeldung braucht einen Menschen.
+3 Anmeldung braucht einen Menschen · 4 Portal lehnt den automatischen Zugriff ab.
 
 ## Anmeldung, Captcha, Zwei-Faktor
 
@@ -159,6 +169,22 @@ python billbot.py --abrufen alle --ohne-lp2      nur Dateien
   (UPS: Rolle „View Only“). Prüft bitte auch die Nutzungsbedingungen der Portale
   zur automatisierten Nutzung; UPS bietet alternativ EDI/XML-Rechnungen, DHL Express
   schickt die Rechnungen auch als PDF per E-Mail.
+
+## Wenn ein Portal den automatischen Zugriff ablehnt
+
+UPS, FedEx und andere Portale haben eine Bot-Erkennung. Schlägt sie an, zeigen sie z. B.
+„Something went wrong, or you are trying to perform an action that is not allowed“ (UPS)
+oder „We are having trouble establishing a connection“ (FedEx). BillBot erkennt diese
+Seiten (`gesperrt_wenn` in `portale.yaml`), hält an, meldet „vom Portal abgelehnt“
+(Code 4) und legt ein Bildschirmfoto in `protokoll/` ab. Die Sperre wird **nicht umgangen**.
+
+Was dann geht:
+- **Selbst herunterladen** („…“ am Konto, oder `--manuell ups:konto`): Du meldest dich
+  im Fenster an und lädst die Rechnungen; BillBot legt jede Datei im Ordner des Kontos ab
+  und trägt sie in LP2 ein.
+- **Offizielle Wege der Dienstleister**: UPS liefert Rechnungsdaten auf Wunsch per E-Mail
+  oder EDI/XML, FedEx Billing Online verschickt Rechnungen per E-Mail, DHL Express ebenso.
+  Solche E-Mails kann der Mail Analyzer (LP2 DATEN_SCAN) verarbeiten.
 
 ## Ablage und LP2
 
@@ -181,7 +207,7 @@ python -m pytest tests
 python tests/mock_portal.py 8765        Test-Portal zum Ausprobieren im Browser
 ```
 
-33 Tests. 15 laufen mit echtem Browser gegen ein nachgebildetes Portal: Anmeldung mit
+42 Tests. 15 laufen mit echtem Browser gegen ein nachgebildetes Portal: Anmeldung mit
 Cookie-Banner, Aktionen-Menü (PDF) und direkter CSV-Link, zwei Seiten, kein
 Doppeltes, Sitzung wiederverwenden, Datumsfilter, Captcha hält an, falsches
 Passwort, fehlende oder leere Zugangsdaten, Portalname in Großbuchstaben, LP2 nicht erreichbar mit Nachholen, ohne LP2.
@@ -189,9 +215,11 @@ Passwort, fehlende oder leere Zugangsdaten, Portalname in Großbuchstaben, LP2 n
 gleichzeitig, Schutz gegen fremde Seiten und Hosts, ungültige Aufrufe, Dateizugriff.
 4 prüfen die Zugangsdaten: Vorrang von .env, kein Passwortspeicher vorhanden, Abruf nur
 mit gespeicherten Daten, Konten über die Oberfläche anlegen/ändern/entfernen ohne Rückgabe des Passworts.
-7 prüfen die Konten: Standardkonto, Anlegen/Ändern/Entfernen, nicht beschreibbarer Ordner,
+8 prüfen die Konten: Standardkonto, Anlegen/Ändern/Entfernen, nicht beschreibbarer Ordner,
 zwei Konten mit eigenen Zugangsdaten und Ordnern, ein Konto ohne Daten stoppt die anderen
 nicht, pausiertes Konto, Umstellung einer alten Statusdatei.
+9 prüfen die Portaladresse (eigene Adresse geht vor, Zurücksetzen, ungültige Adressen,
+Abruf mit eigener Adresse, Oberfläche) und die Sperre durch die Bot-Erkennung (Code 4).
 Der Modus `--manuell` ist nicht automatisch getestet (braucht ein Fenster).
 
 ## Lizenzen der Abhängigkeiten
