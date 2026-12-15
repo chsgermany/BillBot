@@ -9,7 +9,9 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
-_UNERLAUBT = re.compile(r"[^0-9A-Za-zÄÖÜäöüß._ -]+")
+# Buchstaben und Ziffern aller Sprachen (ł, é, ñ …) bleiben; ersetzt werden alle übrigen Zeichen,
+# also auch die, die Windows in Namen verbietet (\\ / : * ? " < > |)
+_UNERLAUBT = re.compile(r"[^\w. -]+")
 
 
 def sicherer_name(text: str, max_len: int = 120) -> str:

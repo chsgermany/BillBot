@@ -1,6 +1,6 @@
 # BillBot Invoice Downloader
 
-Rechnungsabruf DHL / UPS / FedEx / DACHSER / DPD / GLS / DSV und E-Rechnungen über B2Brouter.
+Rechnungsabruf DHL / UPS / FedEx / DACHSER / DPD / GLS / DSV, E-Rechnungen über B2Brouter und KSeF (Polen).
 
 Holt Rechnungen per Browser-Automatisierung (Playwright) aus den Kundenportalen,
 legt sie im Ablageordner ab und trägt sie in die LP2-Tabelle `DATEN_SCAN` ein.
@@ -16,6 +16,7 @@ legt sie im Ablageordner ab und trägt sie in die LP2-Tabelle `DATEN_SCAN` ein.
 | DPD (myDPD Business) | `dpd` | ja, Vorlage – Klickpfade mit echtem Zugang aufzeichnen; DPD schickt Rechnungen zusätzlich per E-Mail (auch ZUGFeRD) |
 | GLS-Kundenportal | `gls` | ja, Vorlage – Rechnungen 6 Monate im Portal; offizielle Alternative: E-Rechnung per SFTP |
 | myDSV (DSV inkl. DB Schenker) | `dsv` | ja, Vorlage – Klickpfade mit echtem Zugang aufzeichnen |
+| KSeF (Polen, API 2.0) | `ksef` | ja – Eingangsrechnungen polnischer Kunden, ohne Browser (siehe unten) |
 
 ## Web-Oberfläche
 
@@ -235,6 +236,39 @@ sie sofort ab. Im Terminal: `billbot --testrechnung b2brouter --datei beispiele/
 
 **Geprüft:** Abruf aus der echten B2Brouter-Sandbox klappt (Account, Rechnungsnummer, Lieferant, Originaldatei; 15.12.2026).
 
+## KSeF (Polen)
+
+Für Kunden mit Sitz in Polen holt BillBot die Eingangsrechnungen direkt aus **KSeF**, dem zentralen
+E-Rechnungssystem des polnischen Finanzministeriums (API 2.0), ohne Browser und ohne Dienstleister dazwischen.
+KSeF ist ein Speicher, kein Postweg: Jede Rechnung an die NIP des Kunden liegt dort; BillBot liest sie mit,
+ohne der Buchhaltung des Kunden etwas wegzunehmen.
+
+Einrichten je Kunde:
+
+1. Der Kunde erzeugt in KSeF (Aplikacja Podatnika bzw. Modul für Zertifikate und Berechtigungen) einen
+   **KSeF-Token** für seine NIP, nur mit dem Recht zum Lesen von Rechnungen (*przeglądanie faktur*, `InvoiceRead`).
+2. In BillBot an der Spur „KSeF (Polen)“ → *+ Konto hinzufügen*: Name, Kunde, **NIP** und **KSeF-Token**.
+   Der Token kommt in den Passwortspeicher, nicht in eine Datei.
+3. Abrufen. Der erste Lauf holt die letzten 30 Tage, mit `--seit-tagen` auch weiter zurück (BillBot zerlegt
+   lange Zeiträume selbst in Abschnitte von 90 Tagen; KSeF erlaubt höchstens 100 Tage je Abfrage).
+
+Ablage: `<Ordner des Kontos>/<Lieferant>/<jahr>/<Rechnungsnummer>_<KSeF-Nummer>.xml` – das FA(3)-XML, so wie es
+in KSeF liegt. Die **KSeF-Nummer** ist die amtliche Kennung; sie steht in DATEN_SCAN in `:extern_id` (dazu Lieferant,
+NIP des Lieferanten, Bruttobetrag, Währung, Rechnungsdatum, `:art` = `KSeF FA`). Doppelte erkennt BillBot an der
+KSeF-Nummer; ein zweiter Lauf fragt nur die Liste ab und lädt nichts erneut.
+
+Einstellungen in `portale.yaml` unter `ksef.api`:
+- `umgebung`: `produktion`, `demo` (Vorproduktion) oder `test` (Testumgebung des Ministeriums, eigene Test-NIP und
+  Test-Token).
+- `nur_lieferanten`: Liste von NIP, z. B. nur die Spediteure; leer = alle Eingangsrechnungen.
+- `je_lieferant`: Unterordner je Lieferant (Vorgabe `true`).
+
+Wichtig: Rechnungen aus KSeF sind im polnischen Format **FA(3)**, nicht UBL/CII. Die Prüfung in LP2 muss FA(3) lesen.
+
+Geprüft ist der Abruf gegen eine Nachbildung der KSeF-API (`tests/mock_ksef.py`, mit echter Token-Verschlüsselung);
+Feldnamen und Ablauf folgen der offiziellen OpenAPI-Beschreibung. Mit echtem KSeF noch nicht getestet –
+dafür zuerst `umgebung: test` mit einem Token aus der Testumgebung verwenden.
+
 ## Ablage und LP2
 
 - Dateien: `<Ordner des Kontos>/<jahr>/<Rechnungsnummer>[_<Originalname>].<endung>`;
@@ -258,7 +292,7 @@ python -m pytest tests
 python tests/mock_portal.py 8765        Test-Portal zum Ausprobieren im Browser
 ```
 
-58 Tests. 15 laufen mit echtem Browser gegen ein nachgebildetes Portal: Anmeldung mit
+68 Tests. 15 laufen mit echtem Browser gegen ein nachgebildetes Portal: Anmeldung mit
 Cookie-Banner, Aktionen-Menü (PDF) und direkter CSV-Link, zwei Seiten, kein
 Doppeltes, Sitzung wiederverwenden, Datumsfilter, Captcha hält an, falsches
 Passwort, fehlende oder leere Zugangsdaten, Portalname in Großbuchstaben, LP2 nicht erreichbar mit Nachholen, ohne LP2.
@@ -275,10 +309,14 @@ Abruf mit eigener Adresse, Oberfläche) und die Sperre durch die Bot-Erkennung (
 Original und PDF-Ansicht, Metadaten in DATEN_SCAN, Quittieren, kein Doppeltes, neue Rechnung,
 Auswahl von Accounts, Datumsfilter, falscher oder fehlender Schlüssel, 429 mit Wiederholung, Ansicht nach Kunden,
 Testrechnung als XML und ZUGFeRD-PDF (Terminal und Oberfläche), Fehlerfälle, nur mit Sandbox-Schlüssel.
+9 prüfen KSeF gegen eine nachgebildete KSeF-API: Anmeldung mit verschlüsseltem Token, Ablage je Lieferant
+mit KSeF-Nummer, kein Doppeltes, Lieferantenfilter, falscher Token oder NIP, Seiten, Obergrenze von 10 000
+Treffern, Zeiträume über 90 Tage, abgelaufener Zugriff (Token erneuern), 429, Oberfläche.
 Der Modus `--manuell` ist nicht automatisch getestet (braucht ein Fenster).
 
 ## Lizenzen der Abhängigkeiten
 
-Playwright (Apache-2.0), PyYAML (MIT), pyodbc (MIT-0), keyring (MIT), truststore (MIT), pypdf (BSD-3-Clause), pytest (MIT).
+Playwright (Apache-2.0), PyYAML (MIT), pyodbc (MIT-0), keyring (MIT), truststore (MIT), pypdf (BSD-3-Clause),
+cryptography (Apache-2.0 oder BSD-3-Clause), pytest (MIT).
 Die B2Brouter-Anbindung nutzt nur die Python-Standardbibliothek (urllib); B2Brouter selbst ist ein
 kostenpflichtiger Dienst mit eigenem Vertrag.

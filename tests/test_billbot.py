@@ -189,11 +189,14 @@ def test_lp2_sql_und_parameter():
 
 def test_echte_portalvorlagen_sind_gueltig():
     k = rechnungsabruf.lade_konfig(HIER.parent / "portale.yaml")
-    assert set(k["portale"]) == {"ups", "dhl_express", "dhl_paket", "dhl_freight", "fedex", "dachser", "dpd", "gls", "dsv", "b2brouter"}
+    assert set(k["portale"]) == {"ups", "dhl_express", "dhl_paket", "dhl_freight", "fedex", "dachser", "dpd", "gls", "dsv", "ksef", "b2brouter"}
     import zugang
     for name, pk in k["portale"].items():
         if pk.get("art") == "b2brouter":
             assert zugang.variablen(pk) == ["API_KEY"] and pk["api"]["basis_url"].startswith("https://")
+            continue
+        if pk.get("art") == "ksef":
+            assert zugang.variablen(pk) == ["NIP", "KSEF_TOKEN"] and pk["api"]["umgebung"] == "produktion"
             continue
         assert pk["anmeldung"]["angemeldet_wenn"] and pk["liste"]["downloads"], name
         assert zugang.variablen(pk) == ["BENUTZER", "PASSWORT"], name
@@ -201,6 +204,8 @@ def test_echte_portalvorlagen_sind_gueltig():
 
 def test_sicherer_dateiname():
     assert sicherer_name('ZIT/06:67*238?') == "ZIT_06_67_238"
+    assert sicherer_name("Logistyka Wisła S.A.") == "Logistyka Wisła S.A"     # Buchstaben aller Sprachen bleiben
+    assert sicherer_name('a\\b<c>d|e"f') == "a_b_c_d_e_f"
 
 
 def test_lp2_hinweis_bei_fehlendem_unixodbc(monkeypatch):

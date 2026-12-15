@@ -375,6 +375,21 @@ portale:
       naechste_seite: "button[aria-label*=next i], button[aria-label*=nächste i]"
       max_seiten: 10
 
+  ksef:
+    # KSeF – Krajowy System e-Faktur (Polen). Eingangsrechnungen eines Kunden mit Sitz in Polen
+    # direkt aus dem zentralen Speicher des Finanzministeriums (API 2.0), ohne Browser.
+    # Je Kunde ein Konto mit NIP und KSeF-Token (Recht „InvoiceRead“), Token im Passwortspeicher.
+    art: ksef
+    aktiv: true
+    quelle: KSEF
+    start_url: https://ksef.podatki.gov.pl/
+    api:
+      umgebung: produktion        # test | demo | produktion
+      nip: "${NIP}"
+      token: "${KSEF_TOKEN}"
+      nur_lieferanten: []         # leer = alle Eingangsrechnungen; sonst NIP der Spediteure
+      je_lieferant: true          # Unterordner je Lieferant
+
   b2brouter:
     # E-Rechnungen über den Peppol Access Point B2Brouter (API, kein Browser).
     # Jede Firma ist bei B2Brouter ein „Account“ – als Rechnungsprüfer einer je Kunde.

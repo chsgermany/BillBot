@@ -52,6 +52,7 @@ NAMEN = {
     "gls": "GLS",
     "dsv": "DSV",
     "b2brouter": "E-Rechnungen (B2Brouter)",
+    "ksef": "KSeF (Polen)",
     "demo": "Test-Portal",
 }
 AKTIONEN = {"abrufen", "anmelden", "manuell", "aufzeichnen", "nachholen", "testrechnung"}
@@ -364,7 +365,7 @@ class BillBotWeb:
         if self.demo:
             raise ValueError("In der Demo gibt es keine Testrechnungen")
         pk = self._portal(portal)
-        if not billbot.ist_api_portal(pk):
+        if pk.get("art") != "b2brouter":
             raise ValueError("Testrechnungen gibt es nur für E-Rechnungen (B2Brouter)")
         try:
             return billbot.ziele_waehlen(self.konfig, f"{portal}:{konto or konten.STANDARD}", nur_aktive=False)[0]

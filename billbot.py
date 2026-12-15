@@ -38,6 +38,7 @@ from playwright.sync_api import Error as PwError
 from playwright.sync_api import Page, TimeoutError as PwTimeout, sync_playwright
 
 import b2brouter
+import ksef
 import zugferd
 import konten
 import lokal
@@ -432,8 +433,12 @@ def abrufen(pw, konfig: dict, z: Ziel, ablage: Ablage, sichtbar: bool, seit) -> 
         kontext.close()
 
 
+API_ARTEN = ("b2brouter", "ksef")
+API_FEHLER = (b2brouter.B2BFehler, ksef.KsefFehler)
+
+
 def ist_api_portal(pk: dict) -> bool:
-    return pk.get("art") == "b2brouter"
+    return pk.get("art") in API_ARTEN
 
 
 def api_client(konfig: dict, z: Ziel) -> b2brouter.Client:
@@ -487,9 +492,35 @@ def testrechnung(konfig: dict, z: Ziel, datei: Path, kunde: str | None) -> dict:
     return r
 
 
-def abrufen_api(konfig: dict, z: Ziel, ablage: Ablage, seit) -> int:
-    """E-Rechnungen über die B2Brouter-API (kein Browser)."""
+def ksef_client(konfig: dict, z: Ziel) -> ksef.Client:
+    global _AKTUELL
     api = konfig["portale"][z.portal].get("api") or {}
+    _AKTUELL = z
+    try:
+        nip = ersetze_variablen(str(api.get("nip", "${NIP}")))
+        token = ersetze_variablen(str(api.get("token", "${KSEF_TOKEN}")))
+        basis = ksef.basis_url(api.get("umgebung"), ersetze_variablen(api["basis_url"]) if api.get("basis_url") else None)
+    except ksef.KsefFehler as e:
+        raise KonfigFehler(str(e))
+    finally:
+        _AKTUELL = None
+    try:
+        return ksef.Client(nip, token, basis)
+    except ksef.KsefAnmeldung as e:
+        raise KonfigFehler(f"{z.kennung}: {e}")
+
+
+def abrufen_api(konfig: dict, z: Ziel, ablage: Ablage, seit) -> int:
+    """E-Rechnungen über eine API (B2Brouter, KSeF) – kein Browser."""
+    api = konfig["portale"][z.portal].get("api") or {}
+    if konfig["portale"][z.portal].get("art") == "ksef":
+        client = ksef_client(konfig, z)
+        try:
+            return ksef.abrufen(client, ablage, z.portal, z.konto_id, z.ordner, log, seit,
+                                nur_lieferanten=api.get("nur_lieferanten") or None,
+                                je_lieferant=api.get("je_lieferant", True))
+        except ksef.KsefAnmeldung as e:
+            raise KonfigFehler(str(e))
     client = api_client(konfig, z)
     try:
         return b2brouter.abrufen(
@@ -773,7 +804,7 @@ def main(argv=None) -> int:
 
         if a.testrechnung:
             z = ziele_waehlen(konfig, a.testrechnung, nur_aktive=False)[0]
-            if not ist_api_portal(konfig["portale"][z.portal]):
+            if konfig["portale"][z.portal].get("art") != "b2brouter":
                 raise KonfigFehler("Testrechnungen gibt es nur für E-Rechnungen (B2Brouter)")
             if not a.datei or not Path(a.datei).is_file():
                 raise KonfigFehler("Bitte mit --datei eine XML-Rechnung oder ZUGFeRD-PDF angeben")
@@ -781,7 +812,7 @@ def main(argv=None) -> int:
                 testrechnung(konfig, z, Path(a.datei), a.kunde)
                 n = abrufen_api(konfig, z, ablage, None)
                 log.info("%s: fertig, %d neue Datei(en)", z.kennung, n)
-            except b2brouter.B2BFehler as e:
+            except API_FEHLER as e:
                 log.error("%s: %s", z.kennung, e)
                 return 1
             return 1 if lp2_nachtragen(konfig, status) < 0 else 0
@@ -845,7 +876,7 @@ def main(argv=None) -> int:
                         log.error("%s: %s", z.kennung, e)
                         if code in (0, 3):
                             code = 2
-                    except b2brouter.B2BFehler as e:
+                    except API_FEHLER as e:
                         log.error("%s: %s", z.kennung, e)
                         code = 1
                     except Exception as e:

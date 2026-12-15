@@ -12,7 +12,7 @@
   --aktion:#1D5BD6; --aktion-dunkel:#1448AE; --aktion-hell:#E3ECFB;
   --ok:#2C7A4B; --ok-hell:#E2F1E8; --warn:#A86200; --warn-hell:#FBEFD9; --fehler:#B3261E; --fehler-hell:#FBE4E2;
   --band:#22303D; --band-text:#D5DEE6;
-  --spur-ups:#6E4B2A; --spur-dhl_express:#C8232C; --spur-dhl_paket:#E9AE00; --spur-dhl_freight:#8E7A2E; --spur-fedex:#4D148C; --spur-dachser:#1C4A8C; --spur-dpd:#DC0032; --spur-gls:#F5B800; --spur-dsv:#00305E; --spur-b2brouter:#0E7C6B; --spur-demo:#566472;
+  --spur-ups:#6E4B2A; --spur-dhl_express:#C8232C; --spur-dhl_paket:#E9AE00; --spur-dhl_freight:#8E7A2E; --spur-fedex:#4D148C; --spur-dachser:#1C4A8C; --spur-dpd:#DC0032; --spur-gls:#F5B800; --spur-dsv:#00305E; --spur-ksef:#B0122E; --spur-b2brouter:#0E7C6B; --spur-demo:#566472;
   --schrift:"Avenir Next","Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;
   --mono:ui-monospace,"SF Mono","Cascadia Mono",Consolas,monospace;
   --r-klein:4px; --r:8px;
@@ -366,6 +366,7 @@ dialog .warnung{background:var(--warn-hell);color:#6B3F00;padding:.6rem .75rem;b
 "use strict";
 const T = {
   de: {
+    z_nip:"NIP (polnische Steuernummer)", z_ksef_token:"KSeF-Token", k_ordner_h_ksef:"BillBot legt darunter je Lieferant einen Ordner an. Leer lassen für den Standardordner.",
     m_test:"Testrechnung einspielen", m_test_h:"XML oder ZUGFeRD-PDF in die Sandbox, dann abrufen",
     test_titel:"Testrechnung einspielen", test_text:"Die Datei wird in der B2Brouter-Sandbox als empfangene Rechnung angelegt und gleich abgerufen. Nur mit Sandbox-Schlüssel (test_…).",
     test_kunde:"Kunde (B2Brouter-Account)", test_datei:"Rechnungsdatei", test_los:"Einspielen und abrufen",
@@ -433,6 +434,7 @@ const T = {
         (lp2 ? (o ? `, <strong>${o}</strong> davon noch nicht an LP2 übergeben.` : ", alle an LP2 übergeben.") : ". Die Übergabe an LP2 ist ausgeschaltet.")
   },
   en: {
+    z_nip:"NIP (Polish tax number)", z_ksef_token:"KSeF token", k_ordner_h_ksef:"BillBot creates a subfolder per supplier. Leave empty for the default folder.",
     m_test:"Upload test invoice", m_test_h:"XML or ZUGFeRD PDF into the sandbox, then fetch",
     test_titel:"Upload test invoice", test_text:"The file is created as a received invoice in the B2Brouter sandbox and fetched right away. Sandbox key (test_…) only.",
     test_kunde:"Customer (B2Brouter account)", test_datei:"Invoice file", test_los:"Upload and fetch",
@@ -500,6 +502,7 @@ const T = {
         (lp2 ? (o ? `, <strong>${o}</strong> not yet sent to LP2.` : ", all sent to LP2.") : ". Sending to LP2 is switched off.")
   },
   fr: {
+    z_nip:"NIP (numéro fiscal polonais)", z_ksef_token:"Jeton KSeF", k_ordner_h_ksef:"BillBot crée un sous-dossier par fournisseur. Laisser vide pour le dossier par défaut.",
     m_test:"Importer une facture de test", m_test_h:"XML ou PDF ZUGFeRD dans le sandbox, puis récupérer",
     test_titel:"Importer une facture de test", test_text:"Le fichier est créé comme facture reçue dans le sandbox B2Brouter puis récupéré aussitôt. Uniquement avec une clé sandbox (test_…).",
     test_kunde:"Client (compte B2Brouter)", test_datei:"Fichier de facture", test_los:"Importer et récupérer",
@@ -638,11 +641,12 @@ const aktionName = (a, p, portale) => {
 const PUNKTE = `<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="4" cy="10" r="1.7" fill="currentColor"/><circle cx="10" cy="10" r="1.7" fill="currentColor"/><circle cx="16" cy="10" r="1.7" fill="currentColor"/></svg>`;
 const ergebnisHtml = ll => ll ? `${t("zuletzt")} ${esc(zeit(ll.start))}, <span class="ergebnis-${ll.code===0?"ok":ll.code===3||ll.code===4||ll.code===-1?"warn":"fehler"}">${esc(t("e_"+ll.ergebnis))}</span>` : t("nie");
 
+const API_ARTEN = ["b2brouter", "ksef"];
 function kontoHtml(p, k, lauf, sperre, opt = {}) {
-  const demo = zustand.status.demo, ziel = `${p.key}:${k.id}`, api = p.art === "b2brouter";
+  const demo = zustand.status.demo, ziel = `${p.key}:${k.id}`, api = API_ARTEN.includes(p.art), b2b = p.art === "b2brouter";
   const menue = opt.gruppe ? `${opt.gruppe}|${ziel}` : ziel, zahl = opt.zahl || k;
-  const name = opt.gruppe ? (api ? t("e_rechnungen") : p.name) : kontoName(k);
-  const unter = opt.gruppe ? (api ? t("ueber_b2brouter") : (k.virtuell || k.id === "standard" ? "" : k.name) || k.benutzer) : k.benutzer;
+  const name = opt.gruppe ? (b2b ? t("e_rechnungen") : p.name) : kontoName(k);
+  const unter = opt.gruppe ? (b2b ? t("ueber_b2brouter") : (k.virtuell || k.id === "standard" ? "" : k.name) || k.benutzer) : k.benutzer;
   const laeuft = lauf && (lauf.portal === ziel || lauf.portal === p.key || lauf.portal === "alle" || (k.virtuell && lauf.portal === p.key));
   const zustandText = !k.aktiv ? esc(t("k_aus"))
     : k.zugang_fehlt && !demo ? `<button type="button" class="link-knopf" data-konto="${esc(ziel)}">${esc(t("zugang_fehlt"))}</button>`
@@ -653,12 +657,12 @@ function kontoHtml(p, k, lauf, sperre, opt = {}) {
     <div class="konto-info"><span class="ordner" title="${esc(k.ordner)}">&lrm;${esc(k.ordner)}&lrm;</span>${zustandText}</div>
     <div class="konto-zahl"><b>${zahl.rechnungen}</b> ${esc(t("rechnungen_n", zahl.rechnungen))}${zahl.lp2_offen ? `<br><span class="offen">${esc(t("lp2_offen_n", zahl.lp2_offen))}</span>` : ""}</div>
     <div class="konto-aktion">
-      <button class="knopf" type="button" data-aktion="abrufen" data-portal="${esc(ziel)}" ${gesperrt}${opt.gruppe && api ? ` title="${esc(t("abrufen_api_h"))}"` : ""}>${esc(t("abrufen"))}</button>
+      <button class="knopf" type="button" data-aktion="abrufen" data-portal="${esc(ziel)}" ${gesperrt}${opt.gruppe && b2b ? ` title="${esc(t("abrufen_api_h"))}"` : ""}>${esc(t("abrufen"))}</button>
       <div class="mehr">
         <button class="knopf" type="button" aria-haspopup="true" aria-expanded="false" data-mehr="${esc(menue)}" aria-label="${esc(t("mehr"))} ${esc(p.name)} ${esc(kontoName(k))}">${PUNKTE}</button>
         <div class="mehr-liste" hidden data-liste="${esc(menue)}">
           <button type="button" data-konto="${esc(ziel)}"><span>${esc(t("m_bearbeiten"))}<small>${esc(t("m_bearbeiten_h"))}</small></span></button>
-          ${api && !demo ? `<hr>
+          ${b2b && !demo ? `<hr>
           <button type="button" data-testrechnung="${esc(ziel)}" ${sperre?"disabled":""}><span>${esc(t("m_test"))}<small>${esc(t("m_test_h"))}</small></span></button>` : ""}
           ${api ? "" : `<hr>
           <button type="button" data-aktion="abrufen" data-sichtbar="1" data-portal="${esc(ziel)}" ${gesperrt}><span>${esc(t("m_sichtbar"))}<small>${esc(t("m_sichtbar_h"))}</small></span></button>`}
@@ -903,7 +907,7 @@ async function zeigeKonto(portal, kontoId) {
   f.elements.name.value = k ? (k.virtuell ? kontoName(k) : k.name) : "";
   f.elements.ordner.value = k && p.konten.find(x => x.id === k.id)?.ordner_eigen ? k.ordner : "";
   f.elements.ordner.placeholder = k ? d.ordner : d.ordner_vorgabe;
-  f.querySelector('[data-t="k_ordner_h"]').textContent = p.art === "b2brouter" ? t("k_ordner_h_api") : t("k_ordner_h");
+  f.querySelector('[data-t="k_ordner_h"]').textContent = p.art === "b2brouter" ? t("k_ordner_h_api") : p.art === "ksef" ? t("k_ordner_h_ksef") : t("k_ordner_h");
   f.elements.aktiv.checked = k ? k.aktiv : true;
   $("#k-kunde-feld").hidden = p.art === "b2brouter";
   const kk = k && p.konten.find(x => x.id === k.id);
@@ -914,7 +918,8 @@ async function zeigeKonto(portal, kontoId) {
   felder.innerHTML = !d.tresor ? "" : d.felder.map(x => {
     const pw = x.art === "passwort";
     const hinweis = x.quelle === "env" ? t("z_env") : x.quelle ? (pw ? t("z_hinterlegt") : "") : (k ? t("z_fehlt") : "");
-    const feldname = /KEY|TOKEN/.test(x.name) ? t("z_api_schluessel") : t(pw ? "z_passwort" : "z_benutzer");
+    const feldname = x.name === "NIP" ? t("z_nip") : x.name === "KSEF_TOKEN" ? t("z_ksef_token")
+      : /KEY|TOKEN/.test(x.name) ? t("z_api_schluessel") : t(pw ? "z_passwort" : "z_benutzer");
     return `<label>${esc(feldname)}
       <input name="z_${esc(x.name)}" data-variable="${esc(x.name)}" type="${pw ? "password" : "text"}" autocomplete="${pw ? "new-password" : "off"}"
         spellcheck="false" value="${pw ? "" : esc(x.quelle === "tresor" ? x.wert : "")}"
